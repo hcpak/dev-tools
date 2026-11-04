@@ -13,7 +13,7 @@ const view = atom({ plugin: 'context-pane', key: 'view' } as const, 'open' as Ba
 const pick = atom({ plugin: 'context-pane', key: 'pick' } as const, 'none' as BandPick)
 const folds = atom({ plugin: 'context-pane', key: 'folds' } as const, [] as BandSection[])
 
-const SECTIONS: readonly BandSection[] = ['todo', 'pin', 'file']
+const SECTIONS: readonly BandSection[] = ['now', 'todo', 'pin', 'file']
 const isSection = (s: string): s is BandSection => (SECTIONS as readonly string[]).includes(s)
 const toggled = (was: BandSection[], s: BandSection) => (was.includes(s) ? was.filter(x => x !== s) : [...was, s])
 
@@ -87,7 +87,7 @@ const pinLabelOf = async ($: EngineInterface) => (await $.env.get('CONTEXT_PANEL
 
 // A section's name as its header shows it.
 async function sectionLabel($: EngineInterface, s: BandSection): Promise<string> {
-  return s === 'todo' ? '할 일' : s === 'pin' ? pinLabelOf($) : '파일'
+  return s === 'now' ? '상황' : s === 'todo' ? '할 일' : s === 'pin' ? pinLabelOf($) : '파일'
 }
 
 // Orca's tab title is its own; set it too so the tab matches the session name.
@@ -101,8 +101,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'ctx',
-      description: 'Fold, hide or show the context band; with todo, pin or file, fold or open that section',
-      argumentHint: '[todo|pin|file]',
+      description: 'Fold, hide or show the context band; with now, todo, pin or file, fold or open that section',
+      argumentHint: '[now|todo|pin|file]',
     })
     // One refused name (another plugin's) must not cost the rest.
     for (const c of COMMANDS) await $.command.register(c).catch(() => undefined)
@@ -156,7 +156,7 @@ export const register: Register = on => {
 
   on('command.run', { command: 'ctx' }, async ($, e) => {
     const arg = e.args.trim()
-    if (arg !== '' && !isSection(arg)) return { text: 'Usage: /ctx [todo|pin|file]' }
+    if (arg !== '' && !isSection(arg)) return { text: 'Usage: /ctx [now|todo|pin|file]' }
     // An open pick list is what /ctx closes first; the band stays as it was.
     if ((await read($, pick)) !== 'none') {
       await update($, pick, () => 'none')
@@ -370,24 +370,34 @@ export const register: Register = on => {
       </Box>,
     ]
     if (mode === 'folded') return <Box flexDirection="column">{out}</Box>
-    // What the session is doing, one line above the sections and taken from their rows.
-    if (now) {
-      out.push(
-        <Text wrap="truncate-end">
-          <Text color="cyan" bold>▶</Text> {linked(now)}
-        </Text>,
-      )
-    }
-    if (sections.length === 0) out.push(<Text dimColor>(기록된 것 없음)</Text>)
-    // A folded section is its header line alone; the open ones share the rows left.
     const folded = await read($, folds)
-    const open = sections.filter(s => !folded.includes(s.id))
-    const { rule, counts } = allocate(open.map(s => s.rows.length), e.props.maxRows - 1 - (now ? 1 : 0) - (sections.length - open.length))
-    const sectionHeader = (s: (typeof sections)[number], title: string) => (
+    const sectionHeader = (s: { id: BandSection; color: string }, title: string) => (
       <Button key={`fold-${s.id}`} plain onPress={() => update($, folds, was => toggled(was, s.id))}>
         <Text color={s.color} bold>{title}</Text>
       </Button>
     )
+    // What the session is doing: on top, with its header kept whatever the room, so the rows
+    // it takes (2 open, 1 folded) come off the sections below.
+    let nowRows = 0
+    if (now) {
+      const s = { id: 'now' as const, color: 'cyan' }
+      if (folded.includes('now')) {
+        out.push(sectionHeader(s, '▸ 펼치기 상황'))
+        nowRows = 1
+      } else {
+        out.push(
+          sectionHeader(s, '▾ 접기 ── 상황 ──'),
+          <Text wrap="truncate-end">
+            <Text color="cyan" bold>▶</Text> {linked(now)}
+          </Text>,
+        )
+        nowRows = 2
+      }
+    }
+    if (sections.length === 0) out.push(<Text dimColor>(기록된 것 없음)</Text>)
+    // A folded section is its header line alone; the open ones share the rows left.
+    const open = sections.filter(s => !folded.includes(s.id))
+    const { rule, counts } = allocate(open.map(s => s.rows.length), e.props.maxRows - 1 - nowRows - (sections.length - open.length))
     for (const s of sections) {
       if (folded.includes(s.id)) {
         out.push(sectionHeader(s, `▸ 펼치기 ${s.label} (${s.rows.length})`))
