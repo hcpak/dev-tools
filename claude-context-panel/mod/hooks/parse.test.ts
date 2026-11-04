@@ -8,6 +8,20 @@ test('todo: lines go to todos, everything else to pins', () => {
   expect(ctx.pins).toEqual(['#1 task https://x.test/1'])
 })
 
+test('the last now: line is what the session is doing now, and a now: line is never a pin', () => {
+  const ctx = parseContext('now: old\n#1 task https://x.test/1\ntodo: review\n  now:  writing tests\n')
+  expect(ctx.now).toBe('writing tests')
+  expect(ctx.pins).toEqual(['#1 task https://x.test/1'])
+  expect(ctx.todos).toEqual(['review'])
+  expect(parseContext('#1 task\n').now).toBeUndefined()
+})
+
+test('a now: line takes no pick number and stays out of the pin listing', () => {
+  expect(numberedContext('now: writing tests\n#1 task\n').pins).toEqual([{ n: 2, text: '#1 task' }])
+  expect(listingFor('pin', '1  now: writing tests\n2  #1 task\n')).toBe('2  #1 task')
+  expect(listingFor('todo', '1  now: writing tests\n')).toBe('(할 일 없음)')
+})
+
 test('URLs and absolute paths become links, the rest stays text', () => {
   expect(linkify('#4326 draft /private/tmp/a/draft.md and https://x.test/t/9')).toEqual([
     { text: '#4326 draft ' },

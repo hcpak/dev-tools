@@ -248,7 +248,45 @@ test('/ctx while picking closes the pick list and leaves the band as it was', as
   await ui.unmount()
 })
 
-const SECTION_CONTEXT = 'todo: review draft\n#1 task https://x.test/1\nnote https://x.test/2\n'
+test('the now line shows under the header, open or folded, and never counts as a pin', async ($, on) => {
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
+  mock.clock(on, { now: 0 })
+  mock.env(on, { HOME: '/Users/me' })
+  on('session.id', () => ({ value: 'sess-1' }))
+  on('fs.read', () => ({ value: `now: first try\n${CONTEXT}now: writing tests\n` }))
+
+  const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+  expect(await ui.find({ type: 'Text', text: /^CONTEXT {2}할 일 1 {2}핀 1 · sess-1 · \d\d:\d\d:\d\d$/ })).toBeDefined()
+  expect((await ui.find({ key: 'now' }))?.text).toBe('▶ writing tests')
+  expect(await ui.find({ type: 'Text', text: /first try/ })).toBeUndefined()
+
+  await ui.press({ key: 'fold' })
+  expect(await ui.find({ type: 'Text', text: /^CONTEXT .* · \d\d:\d\d:\d\d · ▶ writing tests$/ })).toBeDefined()
+  expect(await ui.find({ key: 'now' })).toBeUndefined()
+  await ui.unmount()
+})
+
+test('the now line takes a row from the sections, so the band keeps its height', async ($, on) => {
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
+  mock.clock(on, { now: 0 })
+  mock.env(on, { HOME: '/Users/me' })
+  on('session.id', () => ({ value: 'sess-1' }))
+  const todos = Array.from({ length: 6 }, (_, i) => `todo: task ${i}`)
+  on('fs.read', () => ({ value: `now: writing tests\n${todos.join('\n')}\n` }))
+
+  // 7 rows: the band header, the now line, the todo header and 4 of the 6 todos.
+  const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: { ...BAND, maxRows: 7 } })
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ ── 할 일 4/6 ──')
+  await ui.unmount()
+})
+
+const SECTION_CONTEXT ='todo: review draft\n#1 task https://x.test/1\nnote https://x.test/2\n'
 
 // The band over SECTION_CONTEXT, under another mod's band that draws SESSION NAV.
 function sectionBand($: Engine, on: On) {

@@ -36,5 +36,25 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 [[ $lost -eq 0 ]]; check "two removals at once lose nothing ($lost of 10 runs did)" $?
 
+# --now keeps one line per session: a new value replaces the old one where it stands.
+rm -f "$file" "$file.archive"
+"$cli" --add "pin one" >/dev/null
+"$cli" --now "first try" >/dev/null
+"$cli" --todo "todo one" >/dev/null
+"$cli" --now "writing tests" >/dev/null
+[[ $(grep -c '^now:' "$file") -eq 1 ]] && grep -qx 'now: writing tests' "$file"; check "--now replaces the earlier now line" $?
+[[ $(sed -n 2p "$file") == "now: writing tests" ]]; check "the new value takes the old line's place, so other numbers stay" $?
+[[ ! -e "$file.archive" ]]; check "a replaced now value is not archived (the archive puts back todos and pins)" $?
+"$cli" | grep -qx '2  now: writing tests'; check "the bare listing shows the now line" $?
+[[ $("$cli" --now) == "지금: writing tests" ]]; check "a bare --now prints the current value" $?
+"$cli" --rm "writing" >/dev/null 2>&1
+grep -qx 'now: writing tests' "$file"; check "--rm does not reach the now line" $?
+CONTEXT_PIN_MAX=1 "$cli" --add "pin two" >/dev/null
+grep -qx 'now: writing tests' "$file" && ! grep -qx 'pin two' "$file.archive" 2>/dev/null; check "the now line does not count toward the pin cap" $?
+"$cli" --now "" >/dev/null
+! grep -q '^now:' "$file"; check '--now "" clears the now line' $?
+[[ $("$cli" --now) == "(지금 하는 것 없음)" ]]; check "a bare --now with nothing set says so" $?
+"$cli" --now a --todo b >/dev/null 2>&1; [[ $? -ne 0 ]] && ! grep -q '^now:' "$file"; check "--now refuses another action flag" $?
+
 rm -rf "$HOME"
 exit $fail

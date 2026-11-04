@@ -152,3 +152,24 @@ test('a todo or pin whose text is only a number is still added', async ($, on) =
 
   expect(flags(runs)).toEqual([['--todo', '42']])
 })
+
+test('/now sets what the session is doing; a bare /now shows the current value', async ($, on) => {
+  const runs = fakeContextAdd(on, { exitCode: 0, stdout: '지금: writing tests\n', stderr: '' })
+
+  await $.command.run({ command: 'now', args: 'writing tests' } as never)
+  const shown = await $.command.run({ command: 'now', args: ' ' } as never)
+
+  expect(flags(runs)).toEqual([['--now', 'writing tests'], ['--now']])
+  expect(shown.text).toBe('지금: writing tests')
+})
+
+test('the context_add tool sets the now line, and clears it with empty text', async ($, on) => {
+  const runs = fakeContextAdd(on)
+
+  const set = await $.tool.call({ tool: TOOL, input: { action: 'now', text: 'writing tests' } })
+  const cleared = await $.tool.call({ tool: TOOL, action: 'now' } as never)
+
+  expect(JSON.stringify(set)).not.toContain('isError')
+  expect(JSON.stringify(cleared)).not.toContain('isError')
+  expect(flags(runs)).toEqual([['--now', 'writing tests'], ['--now', '']])
+})
