@@ -247,3 +247,123 @@ test('/ctx while picking closes the pick list and leaves the band as it was', as
   expect(await ui.find({ type: 'Text', text: /── 할 일 ──/ })).toBeDefined()
   await ui.unmount()
 })
+
+const SECTION_CONTEXT = 'todo: review draft\n#1 task https://x.test/1\nnote https://x.test/2\n'
+
+// The band over SECTION_CONTEXT, under another mod's band that draws SESSION NAV.
+function sectionBand($: Engine, on: On) {
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+    const { Box, Text } = $.ui.resolve(e)
+    return (
+      <Box>
+        <Text>SESSION NAV</Text>
+      </Box>
+    )
+  })
+  mock.clock(on, { now: 0 })
+  mock.env(on, { HOME: '/Users/me' })
+  on('session.id', () => ({ value: 'sess-1' }))
+  on('fs.read', () => ({ value: SECTION_CONTEXT }))
+  return () => $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+}
+
+test('each section header is a fold button; a folded section is its header with a count', async ($, on) => {
+  const mount = sectionBand($, on)
+
+  const ui = await mount()
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ ── 핀 ──')
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ ── 할 일 ──')
+
+  await ui.press({ key: 'fold-pin' })
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▸ 핀 (2)')
+  expect(await ui.find({ type: 'Text', text: /x\.test\/1/ })).toBeUndefined()
+  // The other sections and the other mod's band stay as they were.
+  expect(await ui.find({ type: 'Text', text: /review draft/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: 'SESSION NAV' })).toBeDefined()
+
+  await ui.press({ key: 'fold-pin' })
+  expect(await ui.find({ type: 'Text', text: /x\.test\/1/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('section fold buttons take no hotkey: a bare digit in an empty prompt presses a band Button', async ($, on) => {
+  const mount = sectionBand($, on)
+
+  const ui = await mount()
+  for (const key of ['fold-todo', 'fold-pin']) {
+    const button = await ui.find({ key })
+    expect(button?.type).toBe('Button')
+    expect(button?.props.hotkey).toBeUndefined()
+  }
+  await ui.unmount()
+})
+
+test('/ctx todo|pin|file folds or opens that section; a bare /ctx still steps the whole band', async ($, on) => {
+  const mount = sectionBand($, on)
+
+  const said = await $.command.run({ command: 'ctx', args: 'todo' } as never)
+  let ui = await mount()
+  expect(said.text).toBe('할 일 section folded.')
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▸ 할 일 (1)')
+  expect(await ui.find({ type: 'Text', text: /x\.test\/1/ })).toBeDefined()
+  await ui.unmount()
+
+  expect((await $.command.run({ command: 'ctx', args: ' todo ' } as never)).text).toBe('할 일 section shown.')
+  expect((await $.command.run({ command: 'ctx', args: 'file' } as never)).text).toBe('파일 section folded.')
+  ui = await mount()
+  expect(await ui.find({ type: 'Text', text: /review draft/ })).toBeDefined()
+  await ui.unmount()
+
+  expect((await $.command.run({ command: 'ctx', args: '' } as never)).text).toBe('Context band folded.')
+})
+
+test('/ctx with an unknown section says how to use it and changes nothing', async ($, on) => {
+  const mount = sectionBand($, on)
+
+  const said = await $.command.run({ command: 'ctx', args: 'nope' } as never)
+  const ui = await mount()
+  expect(said.text).toContain('/ctx [todo|pin|file]')
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ ── 할 일 ──')
+  expect(await ui.find({ type: 'Text', text: /review draft/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a folded band shows only its header line, whatever each section is set to', async ($, on) => {
+  const mount = sectionBand($, on)
+
+  await $.command.run({ command: 'ctx', args: 'pin' } as never)
+  const ui = await mount()
+  await ui.press({ key: 'fold' })
+  expect(await ui.find({ type: 'Text', text: /^CONTEXT/ })).toBeDefined()
+  expect(await ui.find({ key: 'fold-pin' })).toBeUndefined()
+  expect(await ui.find({ key: 'fold-todo' })).toBeUndefined()
+
+  // Opening the band again brings back each section as it was left.
+  await ui.press({ key: 'fold' })
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▸ 핀 (2)')
+  expect(await ui.find({ type: 'Text', text: /review draft/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a folded section takes one row and leaves the rest to the open ones', async ($, on) => {
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
+  mock.clock(on, { now: 0 })
+  mock.env(on, { HOME: '/Users/me' })
+  on('session.id', () => ({ value: 'sess-1' }))
+  const todos = Array.from({ length: 6 }, (_, i) => `todo: task ${i}`)
+  const pins = Array.from({ length: 6 }, (_, i) => `pin ${i}`)
+  on('fs.read', () => ({ value: `${[...todos, ...pins].join('\n')}\n` }))
+  const mount = () =>
+    $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: { ...BAND, maxRows: 9 } })
+
+  await $.command.run({ command: 'ctx', args: 'todo' } as never)
+  const ui = await mount()
+  // 9 rows: the band header, the folded todo header, the pin header and all 6 pins.
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▸ 할 일 (6)')
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ ── 핀 ──')
+  expect(await ui.find({ type: 'Text', text: /pin 5/ })).toBeDefined()
+  await ui.unmount()
+})
