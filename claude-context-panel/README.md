@@ -48,7 +48,18 @@ claude plugin install context-pane@context-panel --scope user
 ```
 
 `/ctx` 를 누를 때마다 펼침 → 접힘(머리줄 한 줄만) → 숨김 순서로 바뀐다. 머리줄 맨 앞의 `▾ 접기`/`▸ 펼치기` 는 펼침과
-접힘만 오간다(클릭은 `tui` 가 `fullscreen` 일 때). 할 일과 핀은 `/todo`·`/done`·`/pin`·`/unpin` 커맨드로 직접 넣고 빼며,
+접힘만 오간다(클릭은 `tui` 가 `fullscreen` 일 때). 섹션마다 머리줄(`▾ ── 할 일 ──`)도 접기 버튼이라, 누르면 그 섹션만
+`▸ 핀 (7)` 처럼 한 줄로 접히고 남은 줄은 펼친 섹션이 나눠 갖는다. 키보드로는 `/ctx todo`·`/ctx pin`·`/ctx file` 이
+그 섹션을 접고 펼친다(기본 화면에서 버튼은 `ctrl+x tab` 으로 band 에 포커스를 준 뒤 Enter). 전체가 접혀 있으면 섹션
+상태와 무관하게 머리줄만 보이고, 다시 펼치면 섹션은 접어 둔 그대로다.
+
+머리줄 바로 아래에는 세션이 **지금 하는 것** 한 줄(`▶ 테스트 작성 중`)이 뜬다. 전체가 접혀 있으면 머리줄 끝에 붙는다.
+`/now <문구>` 나 `context-add --now "<문구>"` 로 정하고(문구 없이 치면 현재 값을 보여 준다), `context-add --now ""`
+로 지운다. Claude 는 `context_add` 도구의 `now` action 으로 정한다(빈 text 면 지움). `.panel-context` 의 `now:` 줄
+하나로 저장되며, 새 값은 앞의 줄을 그 자리에서 바꾸므로 다른 줄의 번호가 그대로다. 핀 상한·`--rm`·고르기 목록·archive
+에는 들어가지 않는다.
+
+할 일과 핀은 `/todo`·`/done`·`/pin`·`/unpin` 커맨드로 직접 넣고 빼며,
 Claude 는 `context_add` 도구로 같은 일을 한다. 내용 없이 `/done`·`/unpin` 을 치면 band 가 고르기 모드가 되어 줄을
 누르거나 `a`~`l` 키로 지운다. 지운 줄은 `.panel-context.archive` 에 남고, 고르기 모드의 `[ 지운 것 ]` 에서 되살린다.
 둘 다 `mod/bin/context-add`(이 폴더 `context-add` 로의 링크)를 부른다.
@@ -95,6 +106,7 @@ context-add --todo "배포 반영 확인 — 8/18 까지"
 context-add                                  # 현재 목록 (번호와 함께)
 context-add --done "배포 반영"                # 끝난 할 일을 지운다
 context-add --rm   2                          # 핀·파일 줄을 지운다
+context-add --now  "테스트 작성 중"           # 지금 하는 것 한 줄 (앞의 값을 대체, "" 면 지움)
 context-add --clear
 ```
 
