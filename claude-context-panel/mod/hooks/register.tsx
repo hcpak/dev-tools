@@ -399,11 +399,11 @@ export const register: Register = on => {
     if (now) {
       const s = { id: 'now' as const, color: 'cyan' }
       if (folded.includes('now')) {
-        out.push(sectionHeader(s, '▸ 펼치기 상황'))
+        out.push(sectionHeader(s, '▸ 상황'))
         nowRows = 1
       } else {
         out.push(
-          sectionHeader(s, '▾ 접기 ── 상황 ──'),
+          sectionHeader(s, '▾ ── 상황 ──'),
           ...now.map((line, i) => (
             <Text wrap="truncate-end">
               {i === 0 ? <Text color="cyan" bold>▶</Text> : ' '} {linked(line)}
@@ -419,14 +419,14 @@ export const register: Register = on => {
     const { rule, counts } = allocate(open.map(s => s.rows.length), e.props.maxRows - 1 - nowRows - (sections.length - open.length))
     for (const s of sections) {
       if (folded.includes(s.id)) {
-        out.push(sectionHeader(s, `▸ 펼치기 ${s.label} (${s.rows.length})`))
+        out.push(sectionHeader(s, `▸ ${s.label} (${s.rows.length})`))
         continue
       }
       const count = counts[open.indexOf(s)]
       if (count === undefined) continue
       if (rule) {
         const title = count >= s.rows.length ? s.label : `${s.label} ${count}/${s.rows.length}`
-        out.push(sectionHeader(s, `▾ 접기 ── ${title} ──`))
+        out.push(sectionHeader(s, `▾ ── ${title} ──`))
       }
       out.push(...s.rows.slice(0, count))
     }
