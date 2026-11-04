@@ -19,7 +19,7 @@ test('the band above the prompt shows the session, todos and pins', async ($, on
     return <Box />
   })
   mock.clock(on, { now: 0 })
-  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_PIN_LABEL: '두레이' })
+  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_PIN_LABEL: '두레이', CONTEXT_PANEL_FOLDED: '' })
   on('session.id', () => ({ value: 'sess-1' }))
   on('fs.read', (_$, e) =>
     e.path === '/Users/me/.claude/tasks/sess-1/.panel-context' ? { value: CONTEXT } : { deny: 'ENOENT' },
@@ -41,7 +41,7 @@ test('the file section leaves out folders', async ($, on) => {
     return <Box />
   })
   mock.clock(on, { now: 0 })
-  mock.env(on, { HOME: '/Users/me' })
+  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_FOLDED: '' })
   on('session.id', () => ({ value: 'sess-1' }))
   on('fs.read', () => ({ deny: 'ENOENT' }))
   on('fs.stat', (_$, e) => ({
@@ -62,7 +62,7 @@ test('/ctx cycles the band: open, folded to the header line, hidden, open again'
     return <Box />
   })
   mock.clock(on, { now: 0 })
-  mock.env(on, { HOME: '/Users/me' })
+  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_FOLDED: '' })
   on('session.id', () => ({ value: 'sess-1' }))
   on('fs.read', () => ({ value: CONTEXT }))
   const mount = () => $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: BAND })
@@ -88,7 +88,7 @@ test('the fold button at the start of the header folds the band and opens it aga
     return <Box />
   })
   mock.clock(on, { now: 0 })
-  mock.env(on, { HOME: '/Users/me' })
+  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_FOLDED: '' })
   on('session.id', () => ({ value: 'sess-1' }))
   on('fs.read', () => ({ value: CONTEXT }))
 
@@ -118,7 +118,7 @@ test('another mod band (session-nav) stays above the panel, open or folded', asy
     )
   })
   mock.clock(on, { now: 0 })
-  mock.env(on, { HOME: '/Users/me' })
+  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_FOLDED: '' })
   on('session.id', () => ({ value: 'sess-1' }))
   on('fs.read', () => ({ value: CONTEXT }))
 
@@ -144,7 +144,7 @@ function pickBand($: Engine, on: On) {
     return <Box />
   })
   mock.clock(on, { now: 0 })
-  mock.env(on, { HOME: '/Users/me' })
+  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_FOLDED: '' })
   on('session.id', () => ({ value: 'sess-1' }))
   on('fs.read', (_$, e) => ({ value: e.path.endsWith('.archive') ? files.archive : files.context }))
   on('process.run', (_$, e) => {
@@ -254,7 +254,7 @@ test('the now line is the 상황 section on top, folds like the others, and neve
     return <Box />
   })
   mock.clock(on, { now: 0 })
-  mock.env(on, { HOME: '/Users/me' })
+  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_FOLDED: '' })
   on('session.id', () => ({ value: 'sess-1' }))
   on('fs.read', () => ({ value: `${CONTEXT}now: writing tests\n` }))
 
@@ -282,7 +282,7 @@ test('the 상황 section shows up to three lines in order, ▶ on the first', as
     return <Box />
   })
   mock.clock(on, { now: 0 })
-  mock.env(on, { HOME: '/Users/me' })
+  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_FOLDED: '' })
   on('session.id', () => ({ value: 'sess-1' }))
   const todos = Array.from({ length: 6 }, (_, i) => `todo: task ${i}`)
   on('fs.read', () => ({ value: `now: began A\nnow: then B\nnow: now C\n${todos.join('\n')}\n` }))
@@ -306,7 +306,7 @@ test('the 상황 section shares the rows like the others, so the band keeps its 
     return <Box />
   })
   mock.clock(on, { now: 0 })
-  mock.env(on, { HOME: '/Users/me' })
+  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_FOLDED: '' })
   on('session.id', () => ({ value: 'sess-1' }))
   const todos = Array.from({ length: 6 }, (_, i) => `todo: task ${i}`)
   on('fs.read', () => ({ value: `now: writing tests\n${todos.join('\n')}\n` }))
@@ -331,7 +331,7 @@ function sectionBand($: Engine, on: On) {
     )
   })
   mock.clock(on, { now: 0 })
-  mock.env(on, { HOME: '/Users/me' })
+  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_FOLDED: '' })
   on('session.id', () => ({ value: 'sess-1' }))
   on('fs.read', () => ({ value: SECTION_CONTEXT }))
   return () => $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: BAND })
@@ -422,7 +422,7 @@ test('a folded section takes one row and leaves the rest to the open ones', asyn
     return <Box />
   })
   mock.clock(on, { now: 0 })
-  mock.env(on, { HOME: '/Users/me' })
+  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_FOLDED: '' })
   on('session.id', () => ({ value: 'sess-1' }))
   const todos = Array.from({ length: 6 }, (_, i) => `todo: task ${i}`)
   const pins = Array.from({ length: 6 }, (_, i) => `pin ${i}`)
@@ -436,5 +436,44 @@ test('a folded section takes one row and leaves the rest to the open ones', asyn
   expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▸ 펼치기 할 일 (6)')
   expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ 접기 ── 핀 ──')
   expect(await ui.find({ type: 'Text', text: /pin 5/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a new band opens 상황 and 할 일 and starts with 핀 and 파일 folded', async ($, on) => {
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
+  mock.clock(on, { now: 0 })
+  mock.env(on, { HOME: '/Users/me' })
+  on('session.id', () => ({ value: 'sess-1' }))
+  on('fs.read', () => ({ value: `now: writing tests\n${SECTION_CONTEXT}` }))
+
+  const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+  expect((await ui.find({ key: 'fold-now' }))?.text).toBe('▾ 접기 ── 상황 ──')
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ 접기 ── 할 일 ──')
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▸ 펼치기 핀 (2)')
+
+  // Pressing a section that starts folded opens it, and /ctx says so.
+  await ui.press({ key: 'fold-pin' })
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ 접기 ── 핀 ──')
+  expect((await $.command.run({ command: 'ctx', args: 'pin' } as never)).text).toBe('핀 section folded.')
+  expect((await $.command.run({ command: 'ctx', args: 'file' } as never)).text).toBe('파일 section shown.')
+  await ui.unmount()
+})
+
+test('CONTEXT_PANEL_FOLDED names the sections a new band starts folded', async ($, on) => {
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
+  mock.clock(on, { now: 0 })
+  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_FOLDED: 'todo, bogus' })
+  on('session.id', () => ({ value: 'sess-1' }))
+  on('fs.read', () => ({ value: SECTION_CONTEXT }))
+
+  const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▸ 펼치기 할 일 (1)')
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ 접기 ── 핀 ──')
   await ui.unmount()
 })
