@@ -248,7 +248,7 @@ test('/ctx while picking closes the pick list and leaves the band as it was', as
   await ui.unmount()
 })
 
-test('the now line shows under the header, open or folded, and never counts as a pin', async ($, on) => {
+test('the now line is the 상황 section on top, folds like the others, and never counts as a pin', async ($, on) => {
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
     const { Box } = $.ui.resolve(e)
     return <Box />
@@ -260,8 +260,15 @@ test('the now line shows under the header, open or folded, and never counts as a
 
   const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: BAND })
   expect(await ui.find({ type: 'Text', text: /^CONTEXT {2}할 일 1 {2}핀 1 · sess-1 · \d\d:\d\d:\d\d$/ })).toBeDefined()
+  expect((await ui.find({ key: 'fold-now' }))?.text).toBe('▾ 접기 ── 상황 ──')
   expect(await ui.find({ type: 'Text', text: /^▶ writing tests$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /first try/ })).toBeUndefined()
+
+  // Folded, the section is its header alone: one line, so no count.
+  await ui.press({ key: 'fold-now' })
+  expect((await ui.find({ key: 'fold-now' }))?.text).toBe('▸ 펼치기 상황')
+  expect(await ui.find({ type: 'Text', text: /^▶ writing tests$/ })).toBeUndefined()
+  await ui.press({ key: 'fold-now' })
 
   await ui.press({ key: 'fold' })
   expect(await ui.find({ type: 'Text', text: /^CONTEXT .* · \d\d:\d\d:\d\d · ▶ writing tests$/ })).toBeDefined()
@@ -269,7 +276,7 @@ test('the now line shows under the header, open or folded, and never counts as a
   await ui.unmount()
 })
 
-test('the now line takes a row from the sections, so the band keeps its height', async ($, on) => {
+test('the 상황 section shares the rows like the others, so the band keeps its height', async ($, on) => {
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
     const { Box } = $.ui.resolve(e)
     return <Box />
@@ -280,9 +287,10 @@ test('the now line takes a row from the sections, so the band keeps its height',
   const todos = Array.from({ length: 6 }, (_, i) => `todo: task ${i}`)
   on('fs.read', () => ({ value: `now: writing tests\n${todos.join('\n')}\n` }))
 
-  // 7 rows: the band header, the now line, the todo header and 4 of the 6 todos.
-  const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: { ...BAND, maxRows: 7 } })
-  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ 접기 ── 할 일 4/6 ──')
+  // 9 rows: the band header, the 상황 header and its line, the todo header and 5 of the 6 todos.
+  const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: { ...BAND, maxRows: 9 } })
+  expect((await ui.find({ key: 'fold-now' }))?.text).toBe('▾ 접기 ── 상황 ──')
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ 접기 ── 할 일 5/6 ──')
   await ui.unmount()
 })
 
@@ -348,6 +356,7 @@ test('/ctx todo|pin|file folds or opens that section; a bare /ctx still steps th
 
   expect((await $.command.run({ command: 'ctx', args: ' todo ' } as never)).text).toBe('할 일 section shown.')
   expect((await $.command.run({ command: 'ctx', args: 'file' } as never)).text).toBe('파일 section folded.')
+  expect((await $.command.run({ command: 'ctx', args: 'now' } as never)).text).toBe('상황 section folded.')
   ui = await mount()
   expect(await ui.find({ type: 'Text', text: /review draft/ })).toBeDefined()
   await ui.unmount()
@@ -360,7 +369,7 @@ test('/ctx with an unknown section says how to use it and changes nothing', asyn
 
   const said = await $.command.run({ command: 'ctx', args: 'nope' } as never)
   const ui = await mount()
-  expect(said.text).toContain('/ctx [todo|pin|file]')
+  expect(said.text).toContain('/ctx [now|todo|pin|file]')
   expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ 접기 ── 할 일 ──')
   expect(await ui.find({ type: 'Text', text: /review draft/ })).toBeDefined()
   await ui.unmount()
