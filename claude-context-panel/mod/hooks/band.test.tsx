@@ -256,13 +256,13 @@ test('the now line is the 상황 section on top, folds like the others, and neve
   mock.clock(on, { now: 0 })
   mock.env(on, { HOME: '/Users/me' })
   on('session.id', () => ({ value: 'sess-1' }))
-  on('fs.read', () => ({ value: `now: first try\n${CONTEXT}now: writing tests\n` }))
+  on('fs.read', () => ({ value: `${CONTEXT}now: writing tests\n` }))
 
   const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: BAND })
   expect(await ui.find({ type: 'Text', text: /^CONTEXT {2}할 일 1 {2}핀 1 · sess-1 · \d\d:\d\d:\d\d$/ })).toBeDefined()
   expect((await ui.find({ key: 'fold-now' }))?.text).toBe('▾ 접기 ── 상황 ──')
   expect(await ui.find({ type: 'Text', text: /^▶ writing tests$/ })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: /first try/ })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /now:/ })).toBeUndefined()
 
   // Folded, the section is its header alone: one line, so no count.
   await ui.press({ key: 'fold-now' })

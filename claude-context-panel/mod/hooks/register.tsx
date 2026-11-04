@@ -18,6 +18,8 @@ const isSection = (s: string): s is BandSection => (SECTIONS as readonly string[
 const toggled = (was: BandSection[], s: BandSection) => (was.includes(s) ? was.filter(x => x !== s) : [...was, s])
 
 const RENAME_TOOL = 'mcp__context-pane__rename_session'
+// The 상황 section: at most this many now lines.
+const MAX_NOW = 3
 const CONTEXT_TOOL = 'mcp__context-pane__context_add'
 const MAX_TITLE = 120
 // What a press on a picked row runs, and the keys that press rows while the band has the focus.
@@ -62,14 +64,14 @@ function serial<T>(job: () => Promise<T>): Promise<T> {
 
 // Runs the bundled context-add, so the CLI stays the one writer of .panel-context.
 // No action lists the numbered lines; no text passes the flag alone (a bare --now shows the value).
-function contextAdd($: EngineInterface, action: Action | undefined, text: string | undefined) {
+function contextAdd($: EngineInterface, action: Action | undefined, text: string | string[] | undefined) {
   return serial(() => runCli($, action, text))
 }
 
-async function runCli($: EngineInterface, action: Action | undefined, text: string | undefined) {
+async function runCli($: EngineInterface, action: Action | undefined, text: string | string[] | undefined) {
+  const value = text === undefined ? [] : typeof text === 'string' ? [text] : text
   // One line per entry: a line break would add a second line, or widen a removal's match.
-  if (/[\r\n]/.test(text ?? '')) return { ok: false, text: 'text must not contain a line break' }
-  const value = text === undefined ? [] : [text]
+  if (value.some(v => /[\r\n]/.test(v))) return { ok: false, text: 'text must not contain a line break' }
   const argv = [`${$.plugin.root}/bin/context-add`, ...(action ? [FLAGS[action], ...value] : [])]
   const env = { CLAUDE_CODE_SESSION_ID: await $.session.id() }
   let ran
@@ -113,16 +115,16 @@ export const register: Register = on => {
         'a reply or a deadline to wait for), "pin" adds a reference line (a tracker task as ' +
         '"#number title URL", a PR link, a file the person should open), "done" and "unpin" ' +
         'remove one line (todo or pin) by a piece of its text that matches only that line, "now" ' +
-        'sets the one short line saying what the session is doing now (replacing the last one; ' +
-        'empty text clears it), "list" shows the lines. A number alone is refused for removal: ' +
-        'numbers shift after each removal.',
+        'sets what the session is doing as up to three short lines, one per line of text, read ' +
+        'together as the story so far (replacing the earlier ones; empty text clears them), "list" ' +
+        'shows the lines. A number alone is refused for removal: numbers shift after each removal.',
       inputSchema: {
         type: 'object',
         properties: {
           action: { type: 'string', enum: ['todo', 'pin', 'done', 'unpin', 'now', 'list'] },
           text: {
             type: 'string',
-            description: 'The line to add or set as now, or a unique piece of the text of the line to remove',
+            description: 'The line to add, the now lines (up to three, one per line), or a unique piece of the text of the line to remove',
           },
         },
         required: ['action'],
@@ -204,7 +206,13 @@ export const register: Register = on => {
     if ((action === 'done' || action === 'unpin') && /^\d+$/.test(text)) {
       return refuse(`action "${action}" takes a piece of the line's text, not its number`)
     }
-    const ran = await contextAdd($, action === 'list' ? undefined : (action as Action), text)
+    let value: string | string[] = text
+    if (action === 'now') {
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l !== '')
+      if (lines.length > MAX_NOW) return refuse(`action "now" takes at most ${MAX_NOW} lines`)
+      value = lines.length === 0 ? '' : lines
+    }
+    const ran = await contextAdd($, action === 'list' ? undefined : (action as Action), value)
     const out = ran.text || '(no output)'
 
     return ran.ok ? { result: out, text: out } : refuse(out)
@@ -366,7 +374,7 @@ export const register: Register = on => {
       other,
       <Box flexDirection="row" gap={1}>
         {fold}
-        <Text color="cyan" bold wrap="truncate-end">{mode === 'folded' && now ? `${header} · ▶ ${now}` : header}</Text>
+        <Text color="cyan" bold wrap="truncate-end">{mode === 'folded' && now ? `${header} · ▶ ${now[0]}` : header}</Text>
       </Box>,
     ]
     if (mode === 'folded') return <Box flexDirection="column">{out}</Box>
@@ -377,7 +385,7 @@ export const register: Register = on => {
       </Button>
     )
     // What the session is doing: on top, with its header kept whatever the room, so the rows
-    // it takes (2 open, 1 folded) come off the sections below.
+    // it takes (header plus its lines open, the header alone folded) come off the sections below.
     let nowRows = 0
     if (now) {
       const s = { id: 'now' as const, color: 'cyan' }
@@ -387,11 +395,13 @@ export const register: Register = on => {
       } else {
         out.push(
           sectionHeader(s, '▾ 접기 ── 상황 ──'),
-          <Text wrap="truncate-end">
-            <Text color="cyan" bold>▶</Text> {linked(now)}
-          </Text>,
+          ...now.map((line, i) => (
+            <Text wrap="truncate-end">
+              {i === 0 ? <Text color="cyan" bold>▶</Text> : ' '} {linked(line)}
+            </Text>
+          )),
         )
-        nowRows = 2
+        nowRows = 1 + now.length
       }
     }
     if (sections.length === 0) out.push(<Text dimColor>(기록된 것 없음)</Text>)

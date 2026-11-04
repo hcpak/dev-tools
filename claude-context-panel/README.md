@@ -53,10 +53,10 @@ claude plugin install context-pane@context-panel --scope user
 그 섹션을 접고 펼친다(기본 화면에서 버튼은 `ctrl+x tab` 으로 band 에 포커스를 준 뒤 Enter). 전체가 접혀 있으면 섹션
 상태와 무관하게 머리줄만 보이고, 다시 펼치면 섹션은 접어 둔 그대로다.
 
-머리줄 바로 아래에는 「상황」 섹션(`▾ 접기 ── 상황 ──` 아래 `▶ 테스트 작성 중`)으로 세션이 **지금 하는 것** 한 줄이 뜬다. 다른 섹션처럼 머리줄을 누르거나 `/ctx now` 로 접고(`▸ 펼치기 상황`), 전체가 접혀 있으면 머리줄 끝에 붙는다.
-`/now <문구>` 나 `context-add --now "<문구>"` 로 정하고(문구 없이 치면 현재 값을 보여 준다), `context-add --now ""`
-로 지운다. Claude 는 `context_add` 도구의 `now` action 으로 정한다(빈 text 면 지움). `.panel-context` 의 `now:` 줄
-하나로 저장되며, 새 값은 앞의 줄을 그 자리에서 바꾸므로 다른 줄의 번호가 그대로다. 핀 상한·`--rm`·고르기 목록·archive
+머리줄 바로 아래에는 「상황」 섹션(`▾ 접기 ── 상황 ──` 아래 `▶ 테스트 작성 중`)으로 세션이 **지금까지 무엇을 해 왔는지** 최대 3줄이 뜬다(첫 줄에 `▶`). 다른 섹션처럼 머리줄을 누르거나 `/ctx now` 로 접고(`▸ 펼치기 상황`), 전체가 접혀 있으면 머리줄 끝에 붙는다.
+`context-add --now "<시작>" "<진행>" "<지금>"`(인자 하나가 한 줄, 3줄까지)이나 한 줄짜리 `/now <문구>` 로 정하고(문구 없이 치면
+현재 값을 보여 준다), `context-add --now ""` 로 지운다. Claude 는 `context_add` 도구의 `now` action 으로 정한다(text 의 줄마다
+한 줄, 빈 text 면 지움). `.panel-context` 의 `now:` 줄들로 저장되며, 새 값은 첫 `now:` 줄 자리에 들어가고 나머지 옛 줄은 빠진다. 핀 상한·`--rm`·고르기 목록·archive
 에는 들어가지 않는다.
 
 할 일과 핀은 `/todo`·`/done`·`/pin`·`/unpin` 커맨드로 직접 넣고 빼며,
@@ -106,7 +106,7 @@ context-add --todo "배포 반영 확인 — 8/18 까지"
 context-add                                  # 현재 목록 (번호와 함께)
 context-add --done "배포 반영"                # 끝난 할 일을 지운다
 context-add --rm   2                          # 핀·파일 줄을 지운다
-context-add --now  "테스트 작성 중"           # 지금 하는 것 한 줄 (앞의 값을 대체, "" 면 지움)
+context-add --now  "시작" "진행" "지금"      # 상황 최대 3줄 (앞의 값을 대체, "" 면 지움)
 context-add --clear
 ```
 

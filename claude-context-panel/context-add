@@ -7,7 +7,7 @@
 #   context-add --done "배포 반영"                     # 끝난 할 일을 지운다 (번호도 됨)
 #   context-add --rm   "초안"                          # 핀·파일 줄을 지운다 (번호도 됨)
 #   context-add --set  "이것만 남긴다"                 # replaces everything
-#   context-add --now  "테스트 작성 중"                # 지금 하는 것 한 줄 (앞의 값을 대체, "" 면 지움, 값 없으면 보기)
+#   context-add --now  "시작" "진행" "지금"            # 상황 최대 3줄, 인자 하나가 한 줄 (앞의 값을 대체, "" 면 지움, 값 없으면 보기)
 #   context-add                                        # print current list (번호와 함께)
 #   context-add --archive                              # 지우거나 밀려난 줄 보기
 #   context-add --clear
@@ -104,22 +104,43 @@ select_lines() {
     else grep -nvE '^[[:space:]]*(todo|now):|^[[:space:]]*$' "$file" || true; fi
 }
 
-# One now line per session: a new value takes the old line's place, so the other lines keep
-# their numbers; an empty value removes it. Not archived: the archive puts back todos and pins.
+# Up to three now lines per session, one per argument: the new lines take the first old now
+# line's place and the other old ones go, so lines above keep their numbers; an empty value
+# removes them. Not archived: the archive puts back todos and pins.
 set_now() {
     touch "$file"
-    if [[ -z "$1" ]]; then
+    if [[ $# -eq 1 && -z "$1" ]]; then
         sed -i.bak '/^[[:space:]]*now:/d' "$file" && rm -f "$file.bak"
         echo "지금 하는 것 지움"
         return
     fi
+    if [[ $# -gt 3 ]]; then
+        echo "--now 는 3줄까지입니다 ($#줄)" >&2
+        exit 1
+    fi
+    local block="" line
+    for line in "$@"; do
+        if [[ -z "$line" || "$line" == *$'\n'* ]]; then
+            echo "--now 의 각 줄은 비어 있거나 줄바꿈을 담을 수 없습니다" >&2
+            exit 1
+        fi
+        block+="now: $line"$'\n'
+    done
     # ENVIRON, not -v: -v would turn a backslash in the text into an escape.
-    NOW_LINE="now: $1" awk '
-        /^[[:space:]]*now:/ { if (!done) print ENVIRON["NOW_LINE"]; done = 1; next }
+    NOW_BLOCK="$block" awk '
+        /^[[:space:]]*now:/ { if (!done) printf "%s", ENVIRON["NOW_BLOCK"]; done = 1; next }
         { print }
-        END { if (!done) print ENVIRON["NOW_LINE"] }
+        END { if (!done) printf "%s", ENVIRON["NOW_BLOCK"] }
     ' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
-    echo "지금: $1"
+    show_now
+}
+
+# Prints the now lines: the first after 지금:, the rest under it.
+show_now() {
+    local lines
+    lines=$(grep -E '^[[:space:]]*now:' "$file" 2>/dev/null | sed -E 's/^[[:space:]]*now:[[:space:]]*//' || true)
+    if [[ -z "$lines" ]]; then echo "(지금 하는 것 없음)"; return; fi
+    printf '%s\n' "$lines" | awk 'NR == 1 { print "지금: " $0; next } { print "      " $0 }'
 }
 
 prune() {
@@ -180,12 +201,11 @@ case "${1:-}" in
     --now)
         shift
         if [[ $# -eq 0 ]]; then
-            now=$(grep -E '^[[:space:]]*now:' "$file" 2>/dev/null | tail -1 | sed -E 's/^[[:space:]]*now:[[:space:]]*//' || true)
-            if [[ -n "$now" ]]; then echo "지금: $now"; else echo "(지금 하는 것 없음)"; fi
+            show_now
             exit 0
         fi
         reject_extra_flags "$@"
-        set_now "$*"
+        set_now "$@"
         ;;
     --set)
         shift; reject_extra_flags "$@"

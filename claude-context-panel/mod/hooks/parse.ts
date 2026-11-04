@@ -1,7 +1,7 @@
 // Pure helpers for the context pane: no `$`, so tests can call them directly.
 
-// `now` is what the session is doing, from its now: line (the last one, should a hand edit leave two).
-export type Context = { todos: string[]; pins: string[]; now?: string }
+// `now` is what the session is doing: its now: lines in order (up to three, written by context-add --now).
+export type Context = { todos: string[]; pins: string[]; now?: string[] }
 
 const NOW = /^now:\s*(.*)$/
 
@@ -13,17 +13,17 @@ const LINK = /(https?:\/\/\S+)|(?<=^|\s)(\/[^\s]+)/g
 export function parseContext(text: string): Context {
   const todos: string[] = []
   const pins: string[] = []
-  let now: string | undefined
+  const now: string[] = []
   for (const raw of text.split('\n')) {
     const line = raw.trim()
     if (line === '') continue
     const todo = /^todo:\s*(.*)$/.exec(line)
     const doing = NOW.exec(line)
     if (todo) todos.push(todo[1] ?? '')
-    else if (doing) now = doing[1] ?? ''
+    else if (doing) now.push(doing[1] ?? '')
     else pins.push(line)
   }
-  return now === undefined ? { todos, pins } : { todos, pins, now }
+  return now.length === 0 ? { todos, pins } : { todos, pins, now }
 }
 
 export function shortPath(path: string): string {
