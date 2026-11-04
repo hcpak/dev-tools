@@ -11,11 +11,19 @@ import type { NumberedLine } from './parse'
 const files = atom({ plugin: 'context-pane', key: 'files' } as const, [] as WrittenFile[])
 const view = atom({ plugin: 'context-pane', key: 'view' } as const, 'open' as BandView)
 const pick = atom({ plugin: 'context-pane', key: 'pick' } as const, 'none' as BandPick)
+// The sections pressed away from how a new band starts (CONTEXT_PANEL_FOLDED, default 핀 and 파일 folded).
 const folds = atom({ plugin: 'context-pane', key: 'folds' } as const, [] as BandSection[])
+const DEFAULT_FOLDED = 'pin,file'
 
 const SECTIONS: readonly BandSection[] = ['now', 'todo', 'pin', 'file']
 const isSection = (s: string): s is BandSection => (SECTIONS as readonly string[]).includes(s)
 const toggled = (was: BandSection[], s: BandSection) => (was.includes(s) ? was.filter(x => x !== s) : [...was, s])
+
+// The sections folded now: those that start folded, flipped by each press.
+async function foldedSections($: EngineInterface, presses: BandSection[]): Promise<BandSection[]> {
+  const start = ((await $.env.get('CONTEXT_PANEL_FOLDED')) ?? DEFAULT_FOLDED).split(',').map(x => x.trim()).filter(isSection)
+  return SECTIONS.filter(s => start.includes(s) !== presses.includes(s))
+}
 
 const RENAME_TOOL = 'mcp__context-pane__rename_session'
 // The 상황 section: at most this many now lines.
@@ -165,7 +173,7 @@ export const register: Register = on => {
       return { text: 'Pick list closed.' }
     }
     if (isSection(arg)) {
-      const folded = (await update($, folds, was => toggled(was, arg))).includes(arg)
+      const folded = (await foldedSections($, await update($, folds, was => toggled(was, arg)))).includes(arg)
       return { text: `${await sectionLabel($, arg)} section ${folded ? 'folded' : 'shown'}.` }
     }
     const now = await update($, view, was => NEXT_VIEW[was] ?? 'open')
@@ -378,7 +386,7 @@ export const register: Register = on => {
       </Box>,
     ]
     if (mode === 'folded') return <Box flexDirection="column">{out}</Box>
-    const folded = await read($, folds)
+    const folded = await foldedSections($, await read($, folds))
     const sectionHeader = (s: { id: BandSection; color: string }, title: string) => (
       <Button key={`fold-${s.id}`} plain onPress={() => update($, folds, was => toggled(was, s.id))}>
         <Text color={s.color} bold>{title}</Text>
