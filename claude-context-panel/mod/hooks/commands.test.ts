@@ -173,3 +173,16 @@ test('the context_add tool sets the now line, and clears it with empty text', as
   expect(JSON.stringify(cleared)).not.toContain('isError')
   expect(flags(runs)).toEqual([['--now', 'writing tests'], ['--now', '']])
 })
+
+test('the context_add tool takes up to three now lines, one per line of text', async ($, on) => {
+  const runs = fakeContextAdd(on)
+
+  const set = await $.tool.call({ tool: TOOL, input: { action: 'now', text: 'began A\nthen B\n now C ' } })
+  const tooMany = await $.tool.call({ tool: TOOL, input: { action: 'now', text: 'a\nb\nc\nd' } })
+  const todo = await $.tool.call({ tool: TOOL, input: { action: 'todo', text: 'a\nb' } })
+
+  expect(JSON.stringify(set)).not.toContain('isError')
+  expect(JSON.stringify(tooMany)).toContain('isError')
+  expect(JSON.stringify(todo)).toContain('isError')
+  expect(flags(runs)).toEqual([['--now', 'began A', 'then B', 'now C']])
+})

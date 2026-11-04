@@ -276,6 +276,30 @@ test('the now line is the 상황 section on top, folds like the others, and neve
   await ui.unmount()
 })
 
+test('the 상황 section shows up to three lines in order, ▶ on the first', async ($, on) => {
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
+  mock.clock(on, { now: 0 })
+  mock.env(on, { HOME: '/Users/me' })
+  on('session.id', () => ({ value: 'sess-1' }))
+  const todos = Array.from({ length: 6 }, (_, i) => `todo: task ${i}`)
+  on('fs.read', () => ({ value: `now: began A\nnow: then B\nnow: now C\n${todos.join('\n')}\n` }))
+
+  // 11 rows: the band header, the 상황 header and its 3 lines, the todo header and 5 of the 6 todos.
+  const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: { ...BAND, maxRows: 11 } })
+  expect(await ui.find({ type: 'Text', text: /^▶ began A$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^ {2}then B$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /^ {2}now C$/ })).toBeDefined()
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ 접기 ── 할 일 5/6 ──')
+
+  // The folded band header carries the first line only.
+  await ui.press({ key: 'fold' })
+  expect(await ui.find({ type: 'Text', text: /^CONTEXT .* · \d\d:\d\d:\d\d · ▶ began A$/ })).toBeDefined()
+  await ui.unmount()
+})
+
 test('the 상황 section shares the rows like the others, so the band keeps its height', async ($, on) => {
   on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
     const { Box } = $.ui.resolve(e)

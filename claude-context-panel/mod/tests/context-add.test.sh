@@ -56,5 +56,17 @@ grep -qx 'now: writing tests' "$file" && ! grep -qx 'pin two' "$file.archive" 2>
 [[ $("$cli" --now) == "(지금 하는 것 없음)" ]]; check "a bare --now with nothing set says so" $?
 "$cli" --now a --todo b >/dev/null 2>&1; [[ $? -ne 0 ]] && ! grep -q '^now:' "$file"; check "--now refuses another action flag" $?
 
+# Up to three now lines, one per argument, kept together where the first now line stood.
+rm -f "$file" "$file.archive"
+"$cli" --add "pin one" >/dev/null
+"$cli" --now "first try" >/dev/null
+"$cli" --todo "todo one" >/dev/null
+"$cli" --now "began A" "then B" "now C" >/dev/null
+[[ $(grep -c '^now:' "$file") -eq 3 && $(sed -n 2,4p "$file" | tr '\n' '|') == "now: began A|now: then B|now: now C|" ]]; check "--now with three arguments writes three lines in the first one's place" $?
+[[ $("$cli" --now) == $'지금: began A\n      then B\n      now C' ]]; check "a bare --now prints every line" $?
+"$cli" --now "only one" >/dev/null
+[[ $(grep -c '^now:' "$file") -eq 1 ]] && [[ $(sed -n 2p "$file") == "now: only one" ]]; check "a shorter --now replaces all of the earlier lines" $?
+"$cli" --now a b c d >/dev/null 2>&1; [[ $? -ne 0 ]] && grep -qx 'now: only one' "$file"; check "--now refuses more than three lines and keeps the old value" $?
+
 rm -rf "$HOME"
 exit $fail

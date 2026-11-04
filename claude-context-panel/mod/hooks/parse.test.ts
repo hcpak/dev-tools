@@ -8,9 +8,9 @@ test('todo: lines go to todos, everything else to pins', () => {
   expect(ctx.pins).toEqual(['#1 task https://x.test/1'])
 })
 
-test('the last now: line is what the session is doing now, and a now: line is never a pin', () => {
-  const ctx = parseContext('now: old\n#1 task https://x.test/1\ntodo: review\n  now:  writing tests\n')
-  expect(ctx.now).toBe('writing tests')
+test('the now: lines, in order, say what the session is doing, and a now: line is never a pin', () => {
+  const ctx = parseContext('now: started on the parser\n#1 task https://x.test/1\ntodo: review\n  now:  writing tests\n')
+  expect(ctx.now).toEqual(['started on the parser', 'writing tests'])
   expect(ctx.pins).toEqual(['#1 task https://x.test/1'])
   expect(ctx.todos).toEqual(['review'])
   expect(parseContext('#1 task\n').now).toBeUndefined()
