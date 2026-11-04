@@ -260,13 +260,13 @@ test('the now line is the 상황 section on top, folds like the others, and neve
 
   const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: BAND })
   expect(await ui.find({ type: 'Text', text: /^CONTEXT {2}할 일 1 {2}핀 1 · sess-1 · \d\d:\d\d:\d\d$/ })).toBeDefined()
-  expect((await ui.find({ key: 'fold-now' }))?.text).toBe('▾ 접기 ── 상황 ──')
+  expect((await ui.find({ key: 'fold-now' }))?.text).toBe('▾ ── 상황 ──')
   expect(await ui.find({ type: 'Text', text: /^▶ writing tests$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /now:/ })).toBeUndefined()
 
   // Folded, the section is its header alone: one line, so no count.
   await ui.press({ key: 'fold-now' })
-  expect((await ui.find({ key: 'fold-now' }))?.text).toBe('▸ 펼치기 상황')
+  expect((await ui.find({ key: 'fold-now' }))?.text).toBe('▸ 상황')
   expect(await ui.find({ type: 'Text', text: /^▶ writing tests$/ })).toBeUndefined()
   await ui.press({ key: 'fold-now' })
 
@@ -292,7 +292,7 @@ test('the 상황 section shows up to three lines in order, ▶ on the first', as
   expect(await ui.find({ type: 'Text', text: /^▶ began A$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^ {2}then B$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /^ {2}now C$/ })).toBeDefined()
-  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ 접기 ── 할 일 5/6 ──')
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ ── 할 일 5/6 ──')
 
   // The folded band header carries the first line only.
   await ui.press({ key: 'fold' })
@@ -313,8 +313,8 @@ test('the 상황 section shares the rows like the others, so the band keeps its 
 
   // 9 rows: the band header, the 상황 header and its line, the todo header and 5 of the 6 todos.
   const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: { ...BAND, maxRows: 9 } })
-  expect((await ui.find({ key: 'fold-now' }))?.text).toBe('▾ 접기 ── 상황 ──')
-  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ 접기 ── 할 일 5/6 ──')
+  expect((await ui.find({ key: 'fold-now' }))?.text).toBe('▾ ── 상황 ──')
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ ── 할 일 5/6 ──')
   await ui.unmount()
 })
 
@@ -341,11 +341,11 @@ test('each section header is a fold button; a folded section is its header with 
   const mount = sectionBand($, on)
 
   const ui = await mount()
-  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ 접기 ── 핀 ──')
-  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ 접기 ── 할 일 ──')
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ ── 핀 ──')
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ ── 할 일 ──')
 
   await ui.press({ key: 'fold-pin' })
-  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▸ 펼치기 핀 (2)')
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▸ 핀 (2)')
   expect(await ui.find({ type: 'Text', text: /x\.test\/1/ })).toBeUndefined()
   // The other sections and the other mod's band stay as they were.
   expect(await ui.find({ type: 'Text', text: /review draft/ })).toBeDefined()
@@ -374,7 +374,7 @@ test('/ctx todo|pin|file folds or opens that section; a bare /ctx still steps th
   const said = await $.command.run({ command: 'ctx', args: 'todo' } as never)
   let ui = await mount()
   expect(said.text).toBe('할 일 section folded.')
-  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▸ 펼치기 할 일 (1)')
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▸ 할 일 (1)')
   expect(await ui.find({ type: 'Text', text: /x\.test\/1/ })).toBeDefined()
   await ui.unmount()
 
@@ -394,7 +394,7 @@ test('/ctx with an unknown section says how to use it and changes nothing', asyn
   const said = await $.command.run({ command: 'ctx', args: 'nope' } as never)
   const ui = await mount()
   expect(said.text).toContain('/ctx [now|todo|pin|file]')
-  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ 접기 ── 할 일 ──')
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ ── 할 일 ──')
   expect(await ui.find({ type: 'Text', text: /review draft/ })).toBeDefined()
   await ui.unmount()
 })
@@ -411,7 +411,7 @@ test('a folded band shows only its header line, whatever each section is set to'
 
   // Opening the band again brings back each section as it was left.
   await ui.press({ key: 'fold' })
-  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▸ 펼치기 핀 (2)')
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▸ 핀 (2)')
   expect(await ui.find({ type: 'Text', text: /review draft/ })).toBeDefined()
   await ui.unmount()
 })
@@ -433,8 +433,8 @@ test('a folded section takes one row and leaves the rest to the open ones', asyn
   await $.command.run({ command: 'ctx', args: 'todo' } as never)
   const ui = await mount()
   // 9 rows: the band header, the folded todo header, the pin header and all 6 pins.
-  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▸ 펼치기 할 일 (6)')
-  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ 접기 ── 핀 ──')
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▸ 할 일 (6)')
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ ── 핀 ──')
   expect(await ui.find({ type: 'Text', text: /pin 5/ })).toBeDefined()
   await ui.unmount()
 })
@@ -450,13 +450,13 @@ test('a new band opens 상황 and 할 일 and starts with 핀 and 파일 folded'
   on('fs.read', () => ({ value: `now: writing tests\n${SECTION_CONTEXT}` }))
 
   const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: BAND })
-  expect((await ui.find({ key: 'fold-now' }))?.text).toBe('▾ 접기 ── 상황 ──')
-  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ 접기 ── 할 일 ──')
-  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▸ 펼치기 핀 (2)')
+  expect((await ui.find({ key: 'fold-now' }))?.text).toBe('▾ ── 상황 ──')
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▾ ── 할 일 ──')
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▸ 핀 (2)')
 
   // Pressing a section that starts folded opens it, and /ctx says so.
   await ui.press({ key: 'fold-pin' })
-  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ 접기 ── 핀 ──')
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ ── 핀 ──')
   expect((await $.command.run({ command: 'ctx', args: 'pin' } as never)).text).toBe('핀 section folded.')
   expect((await $.command.run({ command: 'ctx', args: 'file' } as never)).text).toBe('파일 section shown.')
   await ui.unmount()
@@ -473,7 +473,7 @@ test('CONTEXT_PANEL_FOLDED names the sections a new band starts folded', async (
   on('fs.read', () => ({ value: SECTION_CONTEXT }))
 
   const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: BAND })
-  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▸ 펼치기 할 일 (1)')
-  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ 접기 ── 핀 ──')
+  expect((await ui.find({ key: 'fold-todo' }))?.text).toBe('▸ 할 일 (1)')
+  expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ ── 핀 ──')
   await ui.unmount()
 })
