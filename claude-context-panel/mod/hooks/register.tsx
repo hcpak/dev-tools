@@ -12,7 +12,8 @@ const files = atom({ plugin: 'context-pane', key: 'files' } as const, [] as Writ
 const view = atom({ plugin: 'context-pane', key: 'view' } as const, 'open' as BandView)
 const pick = atom({ plugin: 'context-pane', key: 'pick' } as const, 'none' as BandPick)
 // The sections pressed away from how a new band starts (CONTEXT_PANEL_FOLDED, default 핀 and 파일 folded).
-const folds = atom({ plugin: 'context-pane', key: 'folds' } as const, [] as BandSection[])
+// The shape tag declines what an earlier build kept under this key (the folded list, not presses).
+const folds = atom({ plugin: 'context-pane', key: 'folds' } as const, [] as BandSection[], { shape: 'presses' })
 const DEFAULT_FOLDED = 'pin,file'
 
 const SECTIONS: readonly BandSection[] = ['now', 'todo', 'pin', 'file']

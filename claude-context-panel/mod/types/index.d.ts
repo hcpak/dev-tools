@@ -7,10 +7,11 @@ export type BandView = 'open' | 'folded' | 'hidden'
 export type BandPick = 'none' | 'todo' | 'pin' | 'archive'
 
 // The band's sections, each folded on its own by its header button or /ctx <section>.
+// folds is kept with a shape tag (Shaped<BandSection[]> written out: this file may not import).
 export type BandSection = 'now' | 'todo' | 'pin' | 'file'
 
 declare module 'claude-code' {
   interface PluginState {
-    'context-pane': { files: WrittenFile[]; view: BandView; pick: BandPick; folds: BandSection[] }
+    'context-pane': { files: WrittenFile[]; view: BandView; pick: BandPick; folds: { shape: string; value: BandSection[] } }
   }
 }
