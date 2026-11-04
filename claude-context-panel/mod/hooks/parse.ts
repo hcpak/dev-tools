@@ -1,6 +1,9 @@
 // Pure helpers for the context pane: no `$`, so tests can call them directly.
 
-export type Context = { todos: string[]; pins: string[] }
+// `now` is what the session is doing, from its now: line (the last one, should a hand edit leave two).
+export type Context = { todos: string[]; pins: string[]; now?: string }
+
+const NOW = /^now:\s*(.*)$/
 
 export type Segment = { text: string } | { href: string; label: string }
 
@@ -10,14 +13,17 @@ const LINK = /(https?:\/\/\S+)|(?<=^|\s)(\/[^\s]+)/g
 export function parseContext(text: string): Context {
   const todos: string[] = []
   const pins: string[] = []
+  let now: string | undefined
   for (const raw of text.split('\n')) {
     const line = raw.trim()
     if (line === '') continue
     const todo = /^todo:\s*(.*)$/.exec(line)
+    const doing = NOW.exec(line)
     if (todo) todos.push(todo[1] ?? '')
+    else if (doing) now = doing[1] ?? ''
     else pins.push(line)
   }
-  return { todos, pins }
+  return now === undefined ? { todos, pins } : { todos, pins, now }
 }
 
 export function shortPath(path: string): string {
@@ -46,7 +52,7 @@ export function numberedContext(text: string): { todos: NumberedLine[]; pins: Nu
   const pins: NumberedLine[] = []
   text.split('\n').forEach((raw, i) => {
     const line = raw.trim()
-    if (line === '') return
+    if (line === '' || NOW.test(line)) return
     const todo = /^todo:\s*(.*)$/.exec(line)
     if (todo) todos.push({ n: i + 1, text: todo[1] ?? '' })
     else pins.push({ n: i + 1, text: line })
@@ -59,8 +65,9 @@ export function numberedContext(text: string): { todos: NumberedLine[]; pins: Nu
 export function listingFor(kind: 'todo' | 'pin', listing: string): string {
   const lines = listing.split('\n').filter(raw => {
     const m = /^\d+ {2}(.*)$/.exec(raw)
-    if (!m || (m[1] ?? '').trim() === '') return false
-    return /^\s*todo:/.test(m[1] ?? '') === (kind === 'todo')
+    const line = (m?.[1] ?? '').trim()
+    if (!m || line === '' || NOW.test(line)) return false
+    return /^todo:/.test(line) === (kind === 'todo')
   })
   return lines.length > 0 ? lines.join('\n') : kind === 'todo' ? '(할 일 없음)' : '(핀 없음)'
 }

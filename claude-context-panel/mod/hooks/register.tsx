@@ -42,13 +42,14 @@ const VIEW_TEXT: Record<BandView, string> = {
 }
 
 // The slash commands and the context_add tool's actions, as context-add flags.
-const FLAGS = { todo: '--todo', done: '--done', pin: '--add', unpin: '--rm' } as const
+const FLAGS = { todo: '--todo', done: '--done', pin: '--add', unpin: '--rm', now: '--now' } as const
 type Action = keyof typeof FLAGS
 const COMMANDS: { name: Action; description: string; argumentHint: string }[] = [
   { name: 'todo', description: 'Add a todo to the context band', argumentHint: '<text>' },
   { name: 'done', description: 'Remove a finished todo (bare: list numbers)', argumentHint: '[number | text]' },
   { name: 'pin', description: 'Pin a line (link, path) to the context band', argumentHint: '<text>' },
   { name: 'unpin', description: 'Remove a line by number or text (bare: list numbers)', argumentHint: '[number | text]' },
+  { name: 'now', description: 'Set the one line saying what this session is doing now (bare: show it)', argumentHint: '[text]' },
 ]
 
 // One run at a time from this plugin: presses, commands and the tool do not wait for each other.
@@ -60,15 +61,16 @@ function serial<T>(job: () => Promise<T>): Promise<T> {
 }
 
 // Runs the bundled context-add, so the CLI stays the one writer of .panel-context.
-// No action lists the numbered lines.
-function contextAdd($: EngineInterface, action: Action | undefined, text: string) {
+// No action lists the numbered lines; no text passes the flag alone (a bare --now shows the value).
+function contextAdd($: EngineInterface, action: Action | undefined, text: string | undefined) {
   return serial(() => runCli($, action, text))
 }
 
-async function runCli($: EngineInterface, action: Action | undefined, text: string) {
+async function runCli($: EngineInterface, action: Action | undefined, text: string | undefined) {
   // One line per entry: a line break would add a second line, or widen a removal's match.
-  if (/[\r\n]/.test(text)) return { ok: false, text: 'text must not contain a line break' }
-  const argv = [`${$.plugin.root}/bin/context-add`, ...(action ? [FLAGS[action], text] : [])]
+  if (/[\r\n]/.test(text ?? '')) return { ok: false, text: 'text must not contain a line break' }
+  const value = text === undefined ? [] : [text]
+  const argv = [`${$.plugin.root}/bin/context-add`, ...(action ? [FLAGS[action], ...value] : [])]
   const env = { CLAUDE_CODE_SESSION_ID: await $.session.id() }
   let ran
   try {
@@ -110,13 +112,18 @@ export const register: Register = on => {
         'Write to the context band above the prompt. action "todo" adds a todo (an approval, ' +
         'a reply or a deadline to wait for), "pin" adds a reference line (a tracker task as ' +
         '"#number title URL", a PR link, a file the person should open), "done" and "unpin" ' +
-        'remove one line (todo or pin) by a piece of its text that matches only that line, "list" ' +
-        'shows the lines. A number alone is refused for removal: numbers shift after each removal.',
+        'remove one line (todo or pin) by a piece of its text that matches only that line, "now" ' +
+        'sets the one short line saying what the session is doing now (replacing the last one; ' +
+        'empty text clears it), "list" shows the lines. A number alone is refused for removal: ' +
+        'numbers shift after each removal.',
       inputSchema: {
         type: 'object',
         properties: {
-          action: { type: 'string', enum: ['todo', 'pin', 'done', 'unpin', 'list'] },
-          text: { type: 'string', description: 'The line to add, or a unique piece of the text of the line to remove' },
+          action: { type: 'string', enum: ['todo', 'pin', 'done', 'unpin', 'now', 'list'] },
+          text: {
+            type: 'string',
+            description: 'The line to add or set as now, or a unique piece of the text of the line to remove',
+          },
         },
         required: ['action'],
       },
@@ -171,7 +178,10 @@ export const register: Register = on => {
       if (bare) {
         await update($, pick, () => (c.name === 'done' ? 'todo' : 'pin'))
       }
-      const ran = await contextAdd($, text === '' ? undefined : c.name, text)
+      // A bare /now shows the value (--now alone); the other bare commands list the lines.
+      const ran = c.name === 'now'
+        ? await contextAdd($, 'now', text === '' ? undefined : text)
+        : await contextAdd($, text === '' ? undefined : c.name, text)
 
       return { text: bare && ran.ok ? listingFor(c.name === 'done' ? 'todo' : 'pin', ran.text) : ran.text }
     })
@@ -186,9 +196,10 @@ export const register: Register = on => {
     const text = typeof input.text === 'string' ? input.text.trim() : ''
     const refuse = (reason: string) => ({ result: reason, text: reason, isError: true as const })
     if (action !== 'list' && !(typeof action === 'string' && Object.hasOwn(FLAGS, action))) {
-      return refuse('action must be one of todo, pin, done, unpin, list')
+      return refuse('action must be one of todo, pin, done, unpin, now, list')
     }
-    if (action !== 'list' && text === '') return refuse(`action "${action}" needs text`)
+    // Empty text clears the now line.
+    if (action !== 'list' && action !== 'now' && text === '') return refuse(`action "${action}" needs text`)
     // A number seen in one list points at another line after a removal; the model removes by text.
     if ((action === 'done' || action === 'unpin') && /^\d+$/.test(text)) {
       return refuse(`action "${action}" takes a piece of the line's text, not its number`)
@@ -304,7 +315,7 @@ export const register: Register = on => {
       )
     }
 
-    const { todos, pins } = parseContext(raw)
+    const { todos, pins, now } = parseContext(raw)
     const list = await read($, files)
     const exists = new Set<string>()
     // Files only: a folder named as a destination is not a deliverable.
@@ -355,15 +366,23 @@ export const register: Register = on => {
       other,
       <Box flexDirection="row" gap={1}>
         {fold}
-        <Text color="cyan" bold wrap="truncate-end">{header}</Text>
+        <Text color="cyan" bold wrap="truncate-end">{mode === 'folded' && now ? `${header} · ▶ ${now}` : header}</Text>
       </Box>,
     ]
     if (mode === 'folded') return <Box flexDirection="column">{out}</Box>
+    // What the session is doing, one line above the sections and taken from their rows.
+    if (now) {
+      out.push(
+        <Text wrap="truncate-end">
+          <Text color="cyan" bold>▶</Text> {linked(now)}
+        </Text>,
+      )
+    }
     if (sections.length === 0) out.push(<Text dimColor>(기록된 것 없음)</Text>)
     // A folded section is its header line alone; the open ones share the rows left.
     const folded = await read($, folds)
     const open = sections.filter(s => !folded.includes(s.id))
-    const { rule, counts } = allocate(open.map(s => s.rows.length), e.props.maxRows - 1 - (sections.length - open.length))
+    const { rule, counts } = allocate(open.map(s => s.rows.length), e.props.maxRows - 1 - (now ? 1 : 0) - (sections.length - open.length))
     const sectionHeader = (s: (typeof sections)[number], title: string) => (
       <Button key={`fold-${s.id}`} plain onPress={() => update($, folds, was => toggled(was, s.id))}>
         <Text color={s.color} bold>{title}</Text>

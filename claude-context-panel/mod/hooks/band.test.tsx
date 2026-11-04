@@ -260,12 +260,12 @@ test('the now line shows under the header, open or folded, and never counts as a
 
   const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: BAND })
   expect(await ui.find({ type: 'Text', text: /^CONTEXT {2}할 일 1 {2}핀 1 · sess-1 · \d\d:\d\d:\d\d$/ })).toBeDefined()
-  expect((await ui.find({ key: 'now' }))?.text).toBe('▶ writing tests')
+  expect(await ui.find({ type: 'Text', text: /^▶ writing tests$/ })).toBeDefined()
   expect(await ui.find({ type: 'Text', text: /first try/ })).toBeUndefined()
 
   await ui.press({ key: 'fold' })
   expect(await ui.find({ type: 'Text', text: /^CONTEXT .* · \d\d:\d\d:\d\d · ▶ writing tests$/ })).toBeDefined()
-  expect(await ui.find({ key: 'now' })).toBeUndefined()
+  expect(await ui.find({ type: 'Text', text: /^▶ writing tests$/ })).toBeUndefined()
   await ui.unmount()
 })
 

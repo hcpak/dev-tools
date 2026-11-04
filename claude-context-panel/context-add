@@ -7,6 +7,7 @@
 #   context-add --done "배포 반영"                     # 끝난 할 일을 지운다 (번호도 됨)
 #   context-add --rm   "초안"                          # 핀·파일 줄을 지운다 (번호도 됨)
 #   context-add --set  "이것만 남긴다"                 # replaces everything
+#   context-add --now  "테스트 작성 중"                # 지금 하는 것 한 줄 (앞의 값을 대체, "" 면 지움, 값 없으면 보기)
 #   context-add                                        # print current list (번호와 함께)
 #   context-add --archive                              # 지우거나 밀려난 줄 보기
 #   context-add --clear
@@ -36,7 +37,7 @@ for _ in $(seq 100); do mkdir "$lock" 2>/dev/null && { locked=1; break; }; sleep
 trap 'rmdir "$lock" 2>/dev/null' EXIT
 
 usage() {
-    sed -n '2,15p' "$0" | sed 's/^#\{1,\} \{0,1\}//'
+    sed -n '2,16p' "$0" | sed 's/^#\{1,\} \{0,1\}//'
 }
 
 # One archive line: time, how the line left (완료, 삭제, 밀려남), the line as it was.
@@ -50,7 +51,7 @@ reject_extra_flags() {
     local a
     for a in "$@"; do
         case "$a" in
-            --todo|--add|--set|--done|--rm|--clear|--archive|--help)
+            --todo|--add|--set|--done|--rm|--now|--clear|--archive|--help)
                 echo "한 번에 한 항목만 넣습니다 — '$a' 는 따로 실행하세요." >&2
                 exit 1
                 ;;
@@ -65,7 +66,8 @@ remove_line() {
     [[ -s "$file" ]] || { echo "컨텍스트가 비어 있습니다." >&2; exit 1; }
     case "$kind" in
         todo) label="할 일"; verb="완료"; matches=$(grep -n '^[[:space:]]*todo:' "$file" || true) ;;
-        line) label="컨텍스트"; verb="삭제"; matches=$(grep -n '' "$file" || true) ;;
+        # The now line is set and cleared by --now alone.
+        line) label="컨텍스트"; verb="삭제"; matches=$(grep -n '' "$file" | grep -vE '^[0-9]+:[[:space:]]*now:' || true) ;;
     esac
     if [[ "$target" =~ ^[0-9]+$ ]]; then
         matches=$(printf '%s\n' "$matches" | awk -F: -v n="$target" '$1==n')
@@ -96,10 +98,28 @@ remove_line() {
 # archive file (oldest = top-most, since every write appends). Nothing is lost,
 # and the evicted text is echoed so the caller sees what left.
 select_lines() {
-    # $1 is todo or pin. A pin is any non-blank line that is not a todo.
+    # $1 is todo or pin. A pin is any non-blank line that is neither a todo nor the now line.
     # grep exits 1 on no match; under pipefail that must not end the script.
     if [[ "$1" == todo ]]; then grep -nE '^[[:space:]]*todo:' "$file" || true
-    else grep -nvE '^[[:space:]]*todo:|^[[:space:]]*$' "$file" || true; fi
+    else grep -nvE '^[[:space:]]*(todo|now):|^[[:space:]]*$' "$file" || true; fi
+}
+
+# One now line per session: a new value takes the old line's place, so the other lines keep
+# their numbers; an empty value removes it. Not archived: the archive puts back todos and pins.
+set_now() {
+    touch "$file"
+    if [[ -z "$1" ]]; then
+        sed -i.bak '/^[[:space:]]*now:/d' "$file" && rm -f "$file.bak"
+        echo "지금 하는 것 지움"
+        return
+    fi
+    # ENVIRON, not -v: -v would turn a backslash in the text into an escape.
+    NOW_LINE="now: $1" awk '
+        /^[[:space:]]*now:/ { if (!done) print ENVIRON["NOW_LINE"]; done = 1; next }
+        { print }
+        END { if (!done) print ENVIRON["NOW_LINE"] }
+    ' "$file" > "$file.tmp" && mv "$file.tmp" "$file"
+    echo "지금: $1"
 }
 
 prune() {
@@ -156,6 +176,16 @@ case "${1:-}" in
     --rm)
         shift; reject_extra_flags "$@"
         remove_line line "$*"
+        ;;
+    --now)
+        shift
+        if [[ $# -eq 0 ]]; then
+            now=$(grep -E '^[[:space:]]*now:' "$file" 2>/dev/null | tail -1 | sed -E 's/^[[:space:]]*now:[[:space:]]*//' || true)
+            if [[ -n "$now" ]]; then echo "지금: $now"; else echo "(지금 하는 것 없음)"; fi
+            exit 0
+        fi
+        reject_extra_flags "$@"
+        set_now "$*"
         ;;
     --set)
         shift; reject_extra_flags "$@"
