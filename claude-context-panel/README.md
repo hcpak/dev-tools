@@ -57,7 +57,7 @@ claude plugin install context-pane@context-panel --scope user
 `context-add --now "<시작>" "<진행>" "<지금>"`(인자 하나가 한 줄, 3줄까지)이나 한 줄짜리 `/now <문구>` 로 정하고(문구 없이 치면
 현재 값을 보여 준다), `context-add --now ""` 로 지운다. Claude 는 `context_add` 도구의 `now` action 으로 정한다(text 의 줄마다
 한 줄, 빈 text 면 지움). `.panel-context` 의 `now:` 줄들로 저장되며, 새 값은 첫 `now:` 줄 자리에 들어가고 나머지 옛 줄은 빠진다. 핀 상한·`--rm`·고르기 목록·archive
-에는 들어가지 않는다.
+에는 들어가지 않는다. 인자 없는 `context-add` 목록에는 번호와 함께 보이지만 `--rm` 으로는 지울 수 없다.
 
 할 일과 핀은 `/todo`·`/done`·`/pin`·`/unpin` 커맨드로 직접 넣고 빼며,
 Claude 는 `context_add` 도구로 같은 일을 한다. 내용 없이 `/done`·`/unpin` 을 치면 band 가 고르기 모드가 되어 줄을

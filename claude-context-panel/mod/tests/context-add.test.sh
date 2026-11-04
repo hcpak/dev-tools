@@ -36,7 +36,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 [[ $lost -eq 0 ]]; check "two removals at once lose nothing ($lost of 10 runs did)" $?
 
-# --now keeps one line per session: a new value replaces the old one where it stands.
+# --now replaces all earlier now lines: the new ones take the first one's place.
 rm -f "$file" "$file.archive"
 "$cli" --add "pin one" >/dev/null
 "$cli" --now "first try" >/dev/null

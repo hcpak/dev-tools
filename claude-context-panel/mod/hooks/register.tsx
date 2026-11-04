@@ -60,7 +60,7 @@ const COMMANDS: { name: Action; description: string; argumentHint: string }[] = 
   { name: 'done', description: 'Remove a finished todo (bare: list numbers)', argumentHint: '[number | text]' },
   { name: 'pin', description: 'Pin a line (link, path) to the context band', argumentHint: '<text>' },
   { name: 'unpin', description: 'Remove a line by number or text (bare: list numbers)', argumentHint: '[number | text]' },
-  { name: 'now', description: 'Set the one line saying what this session is doing now (bare: show it)', argumentHint: '[text]' },
+  { name: 'now', description: 'Set what this session is doing as one line (replaces the 상황 lines; bare: show them)', argumentHint: '[text]' },
 ]
 
 // One run at a time from this plugin: presses, commands and the tool do not wait for each other.
@@ -393,10 +393,11 @@ export const register: Register = on => {
         <Text color={s.color} bold>{title}</Text>
       </Button>
     )
-    // What the session is doing: on top, with its header kept whatever the room, so the rows
-    // it takes (header plus its lines open, the header alone folded) come off the sections below.
+    // What the session is doing: on top, before the sections get their share. Its header and as
+    // many of its lines as the room holds (the header alone folded) come off the sections below.
     let nowRows = 0
-    if (now) {
+    const room = e.props.maxRows - 1
+    if (now && room > 0) {
       const s = { id: 'now' as const, color: 'cyan' }
       if (folded.includes('now')) {
         out.push(sectionHeader(s, '▸ 상황'))
@@ -404,13 +405,13 @@ export const register: Register = on => {
       } else {
         out.push(
           sectionHeader(s, '▾ ── 상황 ──'),
-          ...now.map((line, i) => (
+          ...now.slice(0, room - 1).map((line, i) => (
             <Text wrap="truncate-end">
               {i === 0 ? <Text color="cyan" bold>▶</Text> : ' '} {linked(line)}
             </Text>
           )),
         )
-        nowRows = 1 + now.length
+        nowRows = 1 + Math.min(now.length, room - 1)
       }
     }
     if (sections.length === 0) out.push(<Text dimColor>(기록된 것 없음)</Text>)

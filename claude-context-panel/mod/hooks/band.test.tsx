@@ -477,3 +477,20 @@ test('CONTEXT_PANEL_FOLDED names the sections a new band starts folded', async (
   expect((await ui.find({ key: 'fold-pin' }))?.text).toBe('▾ ── 핀 ──')
   await ui.unmount()
 })
+
+test('a band too short for the 상황 lines cuts them, so it never passes maxRows', async ($, on) => {
+  on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+    const { Box } = $.ui.resolve(e)
+    return <Box />
+  })
+  mock.clock(on, { now: 0 })
+  mock.env(on, { HOME: '/Users/me', CONTEXT_PANEL_FOLDED: '' })
+  on('session.id', () => ({ value: 'sess-1' }))
+  on('fs.read', () => ({ value: 'now: began A\nnow: then B\nnow: now C\ntodo: x\n' }))
+
+  // 3 rows: the band header, the 상황 header and its first line; nothing is left for 할 일.
+  const ui = await $.ui.mount({ plugin: 'context-pane', surface: 'terminal', component: 'AbovePrompt', props: { ...BAND, maxRows: 3 } })
+  expect(await ui.find({ type: 'Text', text: /^▶ began A$/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /then B/ })).toBeUndefined()
+  await ui.unmount()
+})
