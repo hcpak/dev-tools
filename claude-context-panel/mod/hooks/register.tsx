@@ -390,14 +390,14 @@ export const register: Register = on => {
     )
     for (const s of sections) {
       if (folded.includes(s.id)) {
-        out.push(sectionHeader(s, `▸ ${s.label} (${s.rows.length})`))
+        out.push(sectionHeader(s, `▸ 펼치기 ${s.label} (${s.rows.length})`))
         continue
       }
       const count = counts[open.indexOf(s)]
       if (count === undefined) continue
       if (rule) {
         const title = count >= s.rows.length ? s.label : `${s.label} ${count}/${s.rows.length}`
-        out.push(sectionHeader(s, `▾ ── ${title} ──`))
+        out.push(sectionHeader(s, `▾ 접기 ── ${title} ──`))
       }
       out.push(...s.rows.slice(0, count))
     }
