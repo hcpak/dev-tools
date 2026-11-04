@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { BandPick, BandView, WrittenFile } from '../types'
+import type { BandPick, BandSection, BandView, WrittenFile } from '../types'
 
 import { allocate, harvestCall, orderFiles } from './files'
 import { handleForPane } from './orca'
@@ -11,6 +11,11 @@ import type { NumberedLine } from './parse'
 const files = atom({ plugin: 'context-pane', key: 'files' } as const, [] as WrittenFile[])
 const view = atom({ plugin: 'context-pane', key: 'view' } as const, 'open' as BandView)
 const pick = atom({ plugin: 'context-pane', key: 'pick' } as const, 'none' as BandPick)
+const folds = atom({ plugin: 'context-pane', key: 'folds' } as const, [] as BandSection[])
+
+const SECTIONS: readonly BandSection[] = ['todo', 'pin', 'file']
+const isSection = (s: string): s is BandSection => (SECTIONS as readonly string[]).includes(s)
+const toggled = (was: BandSection[], s: BandSection) => (was.includes(s) ? was.filter(x => x !== s) : [...was, s])
 
 const RENAME_TOOL = 'mcp__context-pane__rename_session'
 const CONTEXT_TOOL = 'mcp__context-pane__context_add'
@@ -76,6 +81,13 @@ async function runCli($: EngineInterface, action: Action | undefined, text: stri
   return { ok: ran.exitCode === 0, text: `${ran.stdout}${ran.stderr}`.trim() }
 }
 
+const pinLabelOf = async ($: EngineInterface) => (await $.env.get('CONTEXT_PANEL_PIN_LABEL')) ?? '핀'
+
+// A section's name as its header shows it.
+async function sectionLabel($: EngineInterface, s: BandSection): Promise<string> {
+  return s === 'todo' ? '할 일' : s === 'pin' ? pinLabelOf($) : '파일'
+}
+
 // Orca's tab title is its own; set it too so the tab matches the session name.
 async function renameOrcaTab($: EngineInterface, title: string): Promise<void> {
   const listed = await $.process.run(['orca', 'terminal', 'list', '--json'])
@@ -87,7 +99,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({
       name: 'ctx',
-      description: 'Fold, hide or show the context band (todos, pins, files)',
+      description: 'Fold, hide or show the context band; with todo, pin or file, fold or open that section',
+      argumentHint: '[todo|pin|file]',
     })
     // One refused name (another plugin's) must not cost the rest.
     for (const c of COMMANDS) await $.command.register(c).catch(() => undefined)
@@ -134,11 +147,17 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'ctx' }, async $ => {
+  on('command.run', { command: 'ctx' }, async ($, e) => {
+    const arg = e.args.trim()
+    if (arg !== '' && !isSection(arg)) return { text: 'Usage: /ctx [todo|pin|file]' }
     // An open pick list is what /ctx closes first; the band stays as it was.
     if ((await read($, pick)) !== 'none') {
       await update($, pick, () => 'none')
       return { text: 'Pick list closed.' }
+    }
+    if (isSection(arg)) {
+      const folded = (await update($, folds, was => toggled(was, arg))).includes(arg)
+      return { text: `${await sectionLabel($, arg)} section ${folded ? 'folded' : 'shown'}.` }
     }
     const now = await update($, view, was => NEXT_VIEW[was] ?? 'open')
 
@@ -221,7 +240,7 @@ export const register: Register = on => {
 
     const { Box, Text, Link, Button } = $.ui.resolve(e)
     const home = await $.env.get('HOME')
-    const pinLabel = (await $.env.get('CONTEXT_PANEL_PIN_LABEL')) ?? '핀'
+    const pinLabel = await pinLabelOf($)
     const offset = Number((await $.env.get('CONTEXT_PANEL_UTC_OFFSET')) ?? 9)
     const session = await $.session.id()
     const contextFile = `${home}/.claude/tasks/${session}/.panel-context`
@@ -306,9 +325,10 @@ export const register: Register = on => {
         'href' in seg ? <Link href={seg.href}>{seg.label}</Link> : seg.text,
       )
     const sections = [
-      { label: '할 일', color: 'yellow', rows: todos.map(t => <Text wrap="truncate-end"><Text color="yellow">☐</Text> {linked(t)}</Text>) },
-      { label: pinLabel, color: 'magenta', rows: pins.map(p => <Text wrap="truncate-end"><Text color="magenta">▸</Text> {linked(p)}</Text>) },
+      { id: 'todo' as const, label: '할 일', color: 'yellow', rows: todos.map(t => <Text wrap="truncate-end"><Text color="yellow">☐</Text> {linked(t)}</Text>) },
+      { id: 'pin' as const, label: pinLabel, color: 'magenta', rows: pins.map(p => <Text wrap="truncate-end"><Text color="magenta">▸</Text> {linked(p)}</Text>) },
       {
+        id: 'file' as const,
         label: '파일',
         color: 'green',
         rows: shown.map(f => (
@@ -340,16 +360,28 @@ export const register: Register = on => {
     ]
     if (mode === 'folded') return <Box flexDirection="column">{out}</Box>
     if (sections.length === 0) out.push(<Text dimColor>(기록된 것 없음)</Text>)
-    const { rule, counts } = allocate(sections.map(s => s.rows.length), e.props.maxRows - 1)
-    counts.forEach((count, i) => {
-      const s = sections[i]
-      if (!s) return
+    // A folded section is its header line alone; the open ones share the rows left.
+    const folded = await read($, folds)
+    const open = sections.filter(s => !folded.includes(s.id))
+    const { rule, counts } = allocate(open.map(s => s.rows.length), e.props.maxRows - 1 - (sections.length - open.length))
+    const sectionHeader = (s: (typeof sections)[number], title: string) => (
+      <Button key={`fold-${s.id}`} plain onPress={() => update($, folds, was => toggled(was, s.id))}>
+        <Text color={s.color} bold>{title}</Text>
+      </Button>
+    )
+    for (const s of sections) {
+      if (folded.includes(s.id)) {
+        out.push(sectionHeader(s, `▸ ${s.label} (${s.rows.length})`))
+        continue
+      }
+      const count = counts[open.indexOf(s)]
+      if (count === undefined) continue
       if (rule) {
         const title = count >= s.rows.length ? s.label : `${s.label} ${count}/${s.rows.length}`
-        out.push(<Text color={s.color} bold>── {title} ──</Text>)
+        out.push(sectionHeader(s, `▾ ── ${title} ──`))
       }
       out.push(...s.rows.slice(0, count))
-    })
+    }
 
     return <Box flexDirection="column">{out}</Box>
   })
