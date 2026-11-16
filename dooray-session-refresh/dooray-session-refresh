@@ -1,0 +1,42 @@
+#!/bin/bash
+# Copy the Dooray Messenger app's SESSION cookie into dooray-cli (web auth mode).
+#
+# Usage: [DOORAY_TENANT=<tenant>] dooray-session-refresh
+#   Run again whenever a dooray command exits with code 2 (session expired).
+#   DOORAY_TENANT is needed only on first setup; later runs keep the stored value.
+#
+# The cookie never reaches the command line, stdout or shell history: it is
+# read from a backup of the app's cookie DB and piped to
+# `dooray config set session-cookie -` (stored in the macOS keychain).
+# Requires the Dooray Messenger desktop app to be running and logged in.
+set -euo pipefail
+
+COOKIE_DB="$HOME/Library/Application Support/Dooray Messenger/Cookies"
+CLI_CONFIG="$HOME/.dooray/config.json"  # `dooray config get` cannot read tenant-name
+
+if [ -z "${DOORAY_TENANT:-}" ] && ! grep -q '"tenantName"' "$CLI_CONFIG" 2>/dev/null; then
+  echo "tenant not configured — run once with DOORAY_TENANT=<tenant> $(basename "$0")" >&2
+  exit 2
+fi
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+# The app holds a lock on the cookie DB, so read a backup copy.
+sqlite3 "$COOKIE_DB" ".backup '$TMP/c.db'"
+sqlite3 "$TMP/c.db" \
+  "SELECT value FROM cookies WHERE host_key='.dooray.com' AND name='SESSION';" > "$TMP/s.txt"
+chmod 600 "$TMP/s.txt"
+
+if [ ! -s "$TMP/s.txt" ]; then
+  echo "SESSION cookie not found — is Dooray Messenger running?" >&2
+  exit 3
+fi
+
+dooray config set base-url https://api.dooray.com >/dev/null
+if [ -n "${DOORAY_TENANT:-}" ]; then
+  dooray config set tenant-name "$DOORAY_TENANT" >/dev/null
+fi
+dooray config set auth-mode web >/dev/null
+dooray config set session-cookie - < "$TMP/s.txt" >/dev/null
+echo "dooray-cli session cookie refreshed (auth-mode=web)"
