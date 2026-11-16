@@ -1,0 +1,88 @@
+#!/bin/bash
+# Store a newly issued Dooray API token everywhere this machine reads it.
+#
+# Usage: dooray-token-set        (paste the token at the hidden prompt)
+#
+# Targets:
+#   1. ~/.zshenv                      export DOORAY_API_TOKEN=...  (Claude Code plugin, curl)
+#   2. dooray-cli                     api-key in macOS keychain, auth-mode=api-key
+#   3. Claude desktop app config      mcpServers.dooray-mcp.env.DOORAY_API_TOKEN
+#
+# The token is checked against the API first; nothing is written if it fails.
+# It never appears on a command line, in stdout or in shell history.
+# Files are backed up as <file>.bak-<timestamp> before being rewritten.
+set -euo pipefail
+
+ZSHENV="$HOME/.zshenv"
+DESKTOP_CONFIG="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
+API_BASE="${DOORAY_API_BASE:-https://api.dooray.com}"
+STAMP=$(date +%Y%m%d-%H%M%S)
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+chmod 700 "$TMP"
+
+printf 'Dooray API token (input hidden): ' >&2
+IFS= read -rs TOKEN
+echo >&2
+TOKEN="${TOKEN#"${TOKEN%%[![:space:]]*}"}"
+TOKEN="${TOKEN%"${TOKEN##*[![:space:]]}"}"
+if [ -z "$TOKEN" ]; then
+  echo "empty token — nothing changed" >&2
+  exit 3
+fi
+printf '%s' "$TOKEN" > "$TMP/token"
+unset TOKEN
+
+# 1) Validate before touching anything. Header goes through a curl config file, not argv.
+{ printf 'header = "Authorization: dooray-api '; cat "$TMP/token"; printf '"\n'; } > "$TMP/curl.cfg"
+code=$(curl -s -o /dev/null -w '%{http_code}' -K "$TMP/curl.cfg" "$API_BASE/common/v1/members/me" || true)
+if [ "$code" != "200" ]; then
+  echo "token check failed (GET /common/v1/members/me -> HTTP $code) — nothing changed" >&2
+  exit 1
+fi
+echo "token check: HTTP 200"
+
+# 2) ~/.zshenv and desktop config (token read from file by python, never from argv).
+python3 -I - "$TMP/token" "$ZSHENV" "$DESKTOP_CONFIG" "$STAMP" <<'PY'
+import json, os, re, shutil, sys
+
+token_path, zshenv, desktop, stamp = sys.argv[1:5]
+token = open(token_path).read()
+
+def backup(path):
+    shutil.copy2(path, f"{path}.bak-{stamp}")
+
+line = f"export DOORAY_API_TOKEN='{token}'\n"
+if os.path.exists(zshenv):
+    text = open(zshenv).read()
+    backup(zshenv)
+else:
+    text = ""
+pat = re.compile(r"^\s*export\s+DOORAY_API_TOKEN=.*\n?", re.M)
+text = pat.sub(lambda m: line, text, count=1) if pat.search(text) else text + ("" if text.endswith("\n") or not text else "\n") + line
+with open(zshenv, "w") as f:
+    f.write(text)
+print(f"updated {zshenv}")
+
+if os.path.exists(desktop):
+    cfg = json.load(open(desktop))
+    server = cfg.get("mcpServers", {}).get("dooray-mcp")
+    if server is None:
+        print(f"skip {desktop}: no mcpServers.dooray-mcp")
+    else:
+        backup(desktop)
+        server.setdefault("env", {})["DOORAY_API_TOKEN"] = token
+        with open(desktop, "w") as f:
+            json.dump(cfg, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+        print(f"updated {desktop} (restart the Claude desktop app)")
+else:
+    print(f"skip {desktop}: not found")
+PY
+
+# 3) dooray-cli: keychain api-key + switch back from web auth.
+dooray config set api-key - < "$TMP/token" >/dev/null
+dooray config set auth-mode api-key >/dev/null
+echo "dooray-cli: api-key stored, auth-mode=api-key"
+dooray doctor >/dev/null && echo "dooray doctor: ok" || echo "dooray doctor: FAILED — run 'dooray doctor'" >&2
