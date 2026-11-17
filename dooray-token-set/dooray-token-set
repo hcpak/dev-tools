@@ -18,6 +18,12 @@ DESKTOP_CONFIG="$HOME/Library/Application Support/Claude/claude_desktop_config.j
 API_BASE="${DOORAY_API_BASE:-https://api.dooray.com}"
 STAMP=$(date +%Y%m%d-%H%M%S)
 
+# The desktop app rewrites its config from memory while running, reverting the token.
+if [ -f "$DESKTOP_CONFIG" ] && pgrep -x Claude >/dev/null; then
+  echo "quit the Claude desktop app first (it overwrites $DESKTOP_CONFIG) — nothing changed" >&2
+  exit 4
+fi
+
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 chmod 700 "$TMP"
