@@ -3,9 +3,58 @@
 # The tab is appended to the front window and that window's active tab is restored,
 # so neither the app in front nor the visible Chrome tab changes. Chrome is never
 # activated (raising another window or `set index` would activate it).
+#
+# The tab title is prefixed with a marker so people can tell the agent's tab apart.
+# `chrome-bg-tab --mark <tab_id>` re-applies it after the tab navigates; it runs in
+# the background and gives up after CHROME_BG_TAB_MARK_WAIT seconds (default 20).
+MARK="${CHROME_BG_TAB_MARK:-🤖 Claude | }"
+
+mark_once() {
+	# Install a title keeper in the page (idempotent). Prints the page's readyState,
+	# or "gone" when no window has the tab.
+	/usr/bin/osascript - "$1" "$MARK" <<'OSA' 2>/dev/null
+on run argv
+	set tid to (item 1 of argv) as integer
+	set m to item 2 of argv
+	set js to "(function(M){function f(){if(document.title.indexOf(M)!==0)document.title=M+document.title;}f();if(!window.__agentTabMark){window.__agentTabMark=new MutationObserver(f);window.__agentTabMark.observe(document.documentElement,{subtree:true,childList:true,characterData:true});}return document.readyState;})(decodeURIComponent('" & m & "'))"
+	tell application "Google Chrome"
+		repeat with w in windows
+			try
+				return execute (tab id tid of w) javascript js
+			end try
+		end repeat
+	end tell
+	return "gone"
+end run
+OSA
+}
+
+if [ "$1" = "--mark" ]; then
+	tid="$2"
+	[ -n "$tid" ] || { echo "usage: chrome-bg-tab --mark <tab_id>" >&2; exit 2; }
+	wait="${CHROME_BG_TAB_MARK_WAIT:-20}"
+	# The marker goes into a JS string literal, so pass it percent-encoded.
+	MARK=$(printf '%s' "$MARK" | /usr/bin/python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.stdin.read()))')
+	# Keep marking until the page reports "complete" twice in a row: a navigation started
+	# just before this call replaces the document and drops the keeper.
+	i=0
+	in_row=0
+	while [ "$i" -lt "$((wait * 2))" ]; do
+		state=$(mark_once "$tid")
+		case "$state" in
+			gone) exit 0 ;;
+			complete) in_row=$((in_row + 1)); [ "$in_row" -ge 2 ] && exit 0 ;;
+			*) in_row=0 ;;
+		esac
+		sleep 0.5
+		i=$((i + 1))
+	done
+	exit 0
+fi
+
 url="$1"
-[ -n "$url" ] || { echo "usage: chrome-bg-tab <url>" >&2; exit 2; }
-exec /usr/bin/osascript - "$url" <<'OSA'
+[ -n "$url" ] || { echo "usage: chrome-bg-tab <url> | chrome-bg-tab --mark <tab_id>" >&2; exit 2; }
+tid=$(/usr/bin/osascript - "$url" <<'OSA'
 on run argv
 	tell application "Google Chrome"
 		if (count of windows) is 0 then make new window
@@ -17,3 +66,6 @@ on run argv
 	end tell
 end run
 OSA
+) || exit $?
+echo "$tid"
+nohup "$0" --mark "$tid" >/dev/null 2>&1 &
