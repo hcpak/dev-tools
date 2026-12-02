@@ -68,5 +68,22 @@ rm -f "$file" "$file.archive"
 [[ $(grep -c '^now:' "$file") -eq 1 ]] && [[ $(sed -n 2p "$file") == "now: only one" ]]; check "a shorter --now replaces all of the earlier lines" $?
 "$cli" --now a b c d >/dev/null 2>&1; [[ $? -ne 0 ]] && grep -qx 'now: only one' "$file"; check "--now refuses more than three lines and keeps the old value" $?
 
+# A pin whose URL or absolute path is already on the panel is not added again: the
+# auto-pin hooks and a manual context-add used to leave the same task pinned twice.
+rm -f "$file" "$file.archive"
+"$cli" --add "#101 원문 제목 https://x.test/tasks/1" >/dev/null
+out=$("$cli" --add "#101 다른 라벨 https://x.test/tasks/1"); rc=$?
+[[ $rc -eq 0 && $(grep -c 'https://x.test/tasks/1' "$file") -eq 1 ]]; check "a second pin with the same URL is skipped without error" $?
+[[ "$out" == *"이미 핀"* ]]; check "the skip is reported" $?
+grep -qx '#101 원문 제목 https://x.test/tasks/1' "$file"; check "the first pin keeps its label" $?
+"$cli" "안내서 /tmp/x/guide.md" >/dev/null; "$cli" --add "가이드 /tmp/x/guide.md" >/dev/null
+[[ $(grep -c '/tmp/x/guide.md$' "$file") -eq 1 ]]; check "a second pin with the same absolute path is skipped (bare form too)" $?
+"$cli" --add "백업 /tmp/x/guide.md.bak" >/dev/null
+grep -qx '백업 /tmp/x/guide.md.bak' "$file"; check "a path that only starts with a pinned path is still added" $?
+"$cli" --add "메모 한 줄" >/dev/null; "$cli" --add "메모 한 줄" >/dev/null
+[[ $(grep -cx '메모 한 줄' "$file") -eq 1 ]]; check "an identical plain pin is skipped" $?
+"$cli" --todo "보고서 보내기" >/dev/null; "$cli" --todo "보고서 보내기" >/dev/null
+[[ $(grep -cx 'todo: 보고서 보내기' "$file") -eq 1 ]]; check "an identical todo is skipped" $?
+
 rm -rf "$HOME"
 exit $fail
