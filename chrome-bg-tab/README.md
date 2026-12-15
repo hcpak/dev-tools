@@ -31,7 +31,17 @@ chrome-bg-tab https://example.com
 chrome-bg-tab --mark 1495655848
 ```
 
+스크롤하면 이전 내용을 불러오는 페이지(메신저 대화 목록 등)는 `--window` 로 연다. 새 창을 만들고 그 창의
+활성 탭으로 연다. Chrome 은 이때도 activate 하지 않는다.
+
+```bash
+chrome-bg-tab --window https://example.com
+```
+
 ## 함정 (실측)
+
+- **배경 탭은 창이 화면에 보여도 항상 `document.visibilityState` 가 `hidden` 이다.** 스크롤로 이전 내용을
+  불러오는 페이지는 hidden 동안 더 불러오지 않는다. 그런 페이지는 `--window` 로 연다.
 
 - **뒤쪽 창에 탭을 붙이면 그 창이 Chrome 안에서 맨 앞으로 올라온다.** 앱은 activate 되지 않지만, 다음에
   Chrome 으로 돌아갔을 때 다른 창이 위에 있다.
