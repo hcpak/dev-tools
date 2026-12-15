@@ -52,8 +52,29 @@ if [ "$1" = "--mark" ]; then
 	exit 0
 fi
 
+if [ "$1" = "--window" ]; then
+	# A background tab is always document.visibilityState=hidden, so pages that load
+	# lazily (infinite scroll) stop loading. Open the URL as the active tab of a new
+	# window instead; Chrome is still not activated.
+	url="$2"
+	[ -n "$url" ] || { echo "usage: chrome-bg-tab --window <url>" >&2; exit 2; }
+	tid=$(/usr/bin/osascript - "$url" <<'OSA'
+on run argv
+	tell application "Google Chrome"
+		set w to make new window
+		set URL of active tab of w to item 1 of argv
+		return id of active tab of w
+	end tell
+end run
+OSA
+) || exit $?
+	echo "$tid"
+	nohup "$0" --mark "$tid" >/dev/null 2>&1 &
+	exit 0
+fi
+
 url="$1"
-[ -n "$url" ] || { echo "usage: chrome-bg-tab <url> | chrome-bg-tab --mark <tab_id>" >&2; exit 2; }
+[ -n "$url" ] || { echo "usage: chrome-bg-tab [--window] <url> | chrome-bg-tab --mark <tab_id>" >&2; exit 2; }
 tid=$(/usr/bin/osascript - "$url" <<'OSA'
 on run argv
 	tell application "Google Chrome"
