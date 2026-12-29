@@ -25,3 +25,9 @@ test('unmarked, pinned or user-grouped tabs are left alone', () => {
   assert.deepEqual(plan(tab({ pinned: true }), [claude], MARK), { action: 'skip' });
   assert.deepEqual(plan(tab({ groupId: 3 }), [claude], MARK), { action: 'skip' });
 });
+
+test('a marked tab alone in its window is not grouped', () => {
+  // Closing a window whose only tab is grouped leaves a saved group on the bookmarks bar.
+  assert.deepEqual(plan(tab(), [], MARK, 1), { action: 'skip' });
+  assert.deepEqual(plan(tab(), [], MARK, 2), { action: 'create' });
+});
