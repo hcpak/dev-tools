@@ -12,7 +12,8 @@ async function place(tabId) {
     return; // closed meanwhile
   }
   const groups = await chrome.tabGroups.query({ windowId: tab.windowId });
-  const p = plan(tab, groups);
+  const siblings = await chrome.tabs.query({ windowId: tab.windowId });
+  const p = plan(tab, groups, undefined, siblings.length);
   if (p.action === 'join') {
     await chrome.tabs.group({ groupId: p.groupId, tabIds: [tab.id] });
   } else if (p.action === 'create') {
